@@ -1,0 +1,11 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/RowLock.Core/RowLock.Core.csproj" />
+    <Project Path="src/RowLock.Data/RowLock.Data.csproj" />
+    <Project Path="src/RowLock.Cli/RowLock.Cli.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/RowLock.Core.Tests/RowLock.Core.Tests.csproj" />
+    <Project Path="tests/RowLock.Integration.Tests/RowLock.Integration.Tests.csproj" />
+  </Folder>
+</Solution>

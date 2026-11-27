@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>RowLock.Cli</RootNamespace>
+    <AssemblyName>rowlock</AssemblyName>
+
+    <PackAsTool>true</PackAsTool>
+    <ToolCommandName>rowlock</ToolCommandName>
+    <PackageId>RowLock</PackageId>
+    <PackageOutputPath>../../nupkg</PackageOutputPath>
+    <Description>Shows which EF Core migrations each environment has applied, compared with your code. Read-only.</Description>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\RowLock.Core\RowLock.Core.csproj" />
+    <ProjectReference Include="..\RowLock.Data\RowLock.Data.csproj" />
+  </ItemGroup>
+
+</Project>
