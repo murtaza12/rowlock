@@ -42,6 +42,9 @@ public sealed class GitProcessClient : IGitClient
         return result.StdoutText.Trim();
     }
 
+    public IReadOnlyList<string> Parents(string commit) =>
+        GitOrThrow(["rev-list", "--parents", "-n", "1", commit]).StdoutText.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Skip(1).ToList();
+
     public string? MergeBase(string a, string b)
     {
         var result = Git(["merge-base", a, b]);

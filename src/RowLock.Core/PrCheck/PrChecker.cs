@@ -6,7 +6,13 @@ namespace RowLock.Core.PrCheck;
 
 /// <param name="MigrationsDirectory">Repo-relative, forward slashes (e.g. <c>src/Orders.Api/Migrations</c>).</param>
 /// <param name="LockRulesProvider">When set, also analyse the Up() of added migrations for lock risks on this provider.</param>
-public sealed record PrCheckRequest(string BaseRef, string MigrationsDirectory, string? Context, History.DatabaseProvider? LockRulesProvider = null);
+/// <param name="HeadRef">The branch tip to check. Null means HEAD (see <see cref="PrChecker.Run"/> for merge-commit handling).</param>
+public sealed record PrCheckRequest(
+    string BaseRef,
+    string MigrationsDirectory,
+    string? Context,
+    History.DatabaseProvider? LockRulesProvider = null,
+    string? HeadRef = null);
 
 /// <summary>
 /// Compares HEAD with merge-base(base, HEAD) and with base. Sets used below (IDs of the selected context):
@@ -16,8 +22,18 @@ public static partial class PrChecker
 {
     public static PrCheckReport Run(IGitClient git, PrCheckRequest request)
     {
-        var head = git.ResolveCommit("HEAD");
         var baseCommit = git.ResolveCommit(request.BaseRef);
+        var head = git.ResolveCommit(request.HeadRef ?? "HEAD");
+        var notes = new List<string>();
+
+        // CI systems often check out a test merge of the branch into base (GitHub: refs/pull/N/merge).
+        // That commit already contains base's migrations, which would hide exactly the conflicts we look for,
+        // so check the branch tip (its second parent) instead.
+        if (request.HeadRef is null && git.Parents(head) is [var first, var branchTip] && first == baseCommit)
+        {
+            notes.Add(PrCheckText.MergeCommitNote(request.BaseRef, branchTip));
+            head = branchTip;
+        }
         var mergeBase = git.MergeBase(baseCommit, head)
             ?? throw new RowLockUsageException(
                 $"HEAD and {request.BaseRef} have no common history. In GitHub Actions, check out with fetch-depth: 0 so the full history is available.");
@@ -130,7 +146,7 @@ public static partial class PrChecker
             .ThenBy(f => f.MigrationId ?? f.File, StringComparer.Ordinal)
             .ThenBy(f => f.Line ?? 0)
             .ToList();
-        return new PrCheckReport(request.BaseRef, baseCommit, head, mergeBase, context, added, ordered, warnings);
+        return new PrCheckReport(request.BaseRef, baseCommit, head, mergeBase, context, added, ordered, warnings) { Notes = notes };
     }
 
     /// <summary>"(#123)" at the end of a squash-merge subject, or GitHub's "Merge pull request #123 from …".</summary>

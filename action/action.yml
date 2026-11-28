@@ -101,6 +101,7 @@ runs:
         RL_CONTEXT: ${{ inputs.context }}
         RL_BASE: ${{ inputs.base }}
         RL_BASE_REF: ${{ github.base_ref }}
+        RL_HEAD: ${{ github.event.pull_request.head.sha }}
         RL_PROVIDER: ${{ inputs.provider }}
         RL_LOCK_RULES: ${{ inputs.lock-rules }}
         RL_CHECK_MODEL: ${{ inputs.check-model }}

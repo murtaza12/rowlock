@@ -228,6 +228,68 @@ public sealed class PrCheckerTests : IDisposable
         }
     }
 
+    /// <summary>Two branches collide; main gets the newer migration. Leaves HEAD on feature.</summary>
+    private void CollidingBranches()
+    {
+        _repo.Checkout("feature", create: true);
+        _repo.AddMigration("20261120110000_AddInvoices");
+        _repo.Commit("Add invoices");
+        _repo.Checkout("main");
+        _repo.AddMigration("20261122090000_AddOrderStatus");
+        _repo.Commit("Add order status (#42)");
+        _repo.Checkout("feature");
+    }
+
+    [Fact]
+    public void Github_test_merge_checkout_is_checked_as_the_branch_tip()
+    {
+        // actions/checkout on pull_request checks out refs/pull/N/merge: parents = (base tip, branch tip).
+        CollidingBranches();
+        var branchTip = _repo.Git("rev-parse", "feature").Trim();
+        var tree = _repo.Git("rev-parse", "feature^{tree}").Trim();
+        var merge = _repo.Git("commit-tree", tree, "-p", "main", "-p", "feature", "-m", "Merge feature into main").Trim();
+        _repo.Git("checkout", "-q", "--detach", merge);
+
+        var report = Check();
+
+        Assert.Contains(report.Findings, f => f.Kind == PrCheckKind.OutdatedMigration);
+        Assert.Contains(report.Findings, f => f.Kind == PrCheckKind.SnapshotChangedOnBothSides);
+        Assert.Equal(branchTip, report.HeadCommit);
+        Assert.Contains($"so RowLock checked the branch itself ({branchTip[..7]})", Assert.Single(report.Notes));
+    }
+
+    [Fact]
+    public void Explicit_head_is_checked_wherever_HEAD_is()
+    {
+        CollidingBranches();
+        _repo.Checkout("main");
+
+        var report = PrChecker.Run(GitProcessClient.Open(_repo.Root), new PrCheckRequest("main", TempRepo.Migrations, null, HeadRef: "feature"));
+
+        Assert.Contains(report.Findings, f => f.Kind == PrCheckKind.OutdatedMigration);
+        Assert.Empty(report.Notes);
+    }
+
+    [Fact]
+    public void Merging_main_into_the_branch_is_not_mistaken_for_a_test_merge()
+    {
+        // HEAD is "Merge main into feature": first parent is the branch, so it is checked as is.
+        _repo.Checkout("feature", create: true);
+        _repo.AddMigration("20261128100000_AddInvoices");
+        _repo.Commit("Add invoices");
+        _repo.Checkout("main");
+        _repo.Write("README.md", "docs");
+        _repo.Commit("Docs (#5)");
+        _repo.Checkout("feature");
+        _repo.Git("merge", "-q", "--no-ff", "main", "-m", "Merge main into feature");
+
+        var report = Check();
+
+        Assert.Empty(report.Notes);
+        Assert.Equal(_repo.Git("rev-parse", "HEAD").Trim(), report.HeadCommit);
+        Assert.Empty(report.Findings);
+    }
+
     [Fact]
     public void Lock_rules_analyse_only_migrations_added_on_this_branch()
     {

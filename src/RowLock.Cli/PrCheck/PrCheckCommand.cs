@@ -16,6 +16,10 @@ public sealed class PrCheckSettings : CommandSettings
     [Description("Branch the pull request merges into, e.g. origin/main. Required.")]
     public string? Base { get; set; }
 
+    [CommandOption("--head <REF>")]
+    [Description("The pull request's branch tip. Default: HEAD; if HEAD is a CI test merge into --base, its branch parent.")]
+    public string? Head { get; set; }
+
     [CommandOption("-p|--project <PATH>")]
     [Description("Folder or .csproj that contains the migrations. Default: \"project\" in rowlock.json, else the current folder.")]
     public string? Project { get; set; }
@@ -116,7 +120,9 @@ public sealed class PrCheckCommand : Command<PrCheckSettings>
             throw new RowLockUsageException("--provider only matters with --lock-rules. Add --lock-rules, or remove --provider.");
         }
 
-        var report = PrChecker.Run(git, new PrCheckRequest(settings.Base.Trim(), migrationsDirectory, settings.Context ?? config?.Context, lockProvider));
+        var report = PrChecker.Run(git, new PrCheckRequest(
+            settings.Base.Trim(), migrationsDirectory, settings.Context ?? config?.Context, lockProvider,
+            string.IsNullOrWhiteSpace(settings.Head) ? null : settings.Head.Trim()));
 
         if (settings.CheckModel)
         {

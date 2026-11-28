@@ -12,6 +12,9 @@ public interface IGitClient
     /// <summary>Full commit hash for a branch, tag or hash.</summary>
     string ResolveCommit(string revision);
 
+    /// <summary>Parent commits of <paramref name="commit"/>, first parent first.</summary>
+    IReadOnlyList<string> Parents(string commit);
+
     /// <summary>Best common ancestor, or null when the histories share none (e.g. a shallow clone).</summary>
     string? MergeBase(string a, string b);
 

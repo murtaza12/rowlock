@@ -199,6 +199,7 @@ Each finding names the file and migration, says what's wrong and gives the fix. 
 | Option | Default | |
 |---|---|---|
 | `-b, --base <REF>` | required | Branch the PR merges into, e.g. `origin/main`. |
+| `--head <REF>` | `HEAD` | The PR's branch tip. CI often checks out a *test merge* of the branch into base (GitHub: `refs/pull/N/merge`), which already contains base's migrations and would hide the conflicts. When `HEAD` is such a merge (first parent = base), RowLock checks its branch parent automatically and says so; the Action passes the PR head explicitly. |
 | `-p, --project`, `-c, --context`, `--migrations-folder`, `--config` | as for `status` | |
 | `-f, --format <FORMAT>` | `text` | `text`, `markdown` (a PR comment starting with `<!-- rowlock -->`) or `json`. |
 | `--lock-rules` | off | Also check `Up()` of the migrations this branch adds for lock risks (below). |

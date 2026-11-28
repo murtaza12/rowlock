@@ -18,6 +18,8 @@ if [ -z "$base" ]; then
 fi
 
 args=(pr-check --base "$base" --format markdown)
+# actions/checkout gives a test merge commit on pull_request events; check the PR's own tip instead.
+[ -n "${RL_HEAD:-}" ] && args+=(--head "$RL_HEAD")
 [ -n "${RL_PROJECT:-}" ] && args+=(--project "$RL_PROJECT")
 [ -n "${RL_CONTEXT:-}" ] && args+=(--context "$RL_CONTEXT")
 [ -n "${RL_FAIL_ON:-}" ] && args+=(--fail-on "$RL_FAIL_ON")

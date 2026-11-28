@@ -84,6 +84,9 @@ public static class PrCheckText
         $"{latestOnBase} is already on {baseRef}. Environments that have applied it will apply {id} after it, " +
         "out of order, on a schema it wasn't written for; a fresh database applies it before. The two can end up different.";
 
+    public static string MergeCommitNote(string baseRef, string branchTip) =>
+        $"HEAD is a test merge of this branch into {baseRef}, so RowLock checked the branch itself ({branchTip[..Math.Min(7, branchTip.Length)]}). Pass --head to choose the commit explicitly.";
+
     public static string PrSuffix(int? prNumber) => prNumber is null ? string.Empty : $" (#{prNumber})";
 
     private static string Join(IReadOnlyList<string> items) => items.Count switch
