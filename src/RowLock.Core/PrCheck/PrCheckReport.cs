@@ -10,6 +10,7 @@ public enum PrCheckKind
     SnapshotChangedOnBothSides,
     MigrationOrder,
     LockRisk,
+    PendingModelChanges,
 }
 
 /// <param name="MigrationId">The branch's migration the finding is about; null for file-level findings.</param>
@@ -38,5 +39,25 @@ public sealed record PrCheckReport(
     IReadOnlyList<PrFinding> Findings,
     IReadOnlyList<DiscoveryWarning> Warnings)
 {
+    /// <summary>Things the reader should know that aren't findings, e.g. a check that was skipped and why.</summary>
+    public IReadOnlyList<string> Notes { get; init; } = [];
+
     public string Summary => PrCheckText.Summary(Findings.Count, AddedMigrations.Count, BaseRef);
+
+    /// <summary>Adds the result of <c>--check-model</c>.</summary>
+    /// <param name="projectPath">Repo-relative project folder, shown as the finding's file.</param>
+    public PrCheckReport WithModelCheck(ModelCheckResult result, string projectPath) => result.Status switch
+    {
+        ModelCheckStatus.PendingChanges => this with
+        {
+            Findings = [.. Findings, new PrFinding(
+                PrCheckKind.PendingModelChanges, null, projectPath,
+                PrCheckText.PendingModelTitle(ContextName),
+                PrCheckText.PendingModelBody(ContextName),
+                PrCheckText.PendingModelFix,
+                [])],
+        },
+        ModelCheckStatus.Skipped => this with { Notes = [.. Notes, result.Note ?? "Model check skipped."] },
+        _ => this,
+    };
 }

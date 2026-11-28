@@ -18,19 +18,26 @@ public static class PrCheckRenderers
         if (report.Findings.Count == 0)
         {
             Line($"**{report.Summary}.** {PrCheckText.CleanDetail(report.AddedMigrations.Count, Code(report.BaseRef))}");
-            return sb.ToString();
+        }
+        else
+        {
+            Line($"**{report.Summary.Replace(report.BaseRef, Code(report.BaseRef), StringComparison.Ordinal)}.**");
+            foreach (var group in report.Findings.GroupBy(f => f.Kind))
+            {
+                Line();
+                Line($"#### {PrCheckText.Heading(group.Key)}");
+                Line();
+                foreach (var f in group)
+                {
+                    Line($"- **{f.Title}** (`{Location(f)}`)<br>{f.Body}<br>**Fix:** {f.Fix}");
+                }
+            }
         }
 
-        Line($"**{report.Summary.Replace(report.BaseRef, Code(report.BaseRef), StringComparison.Ordinal)}.**");
-        foreach (var group in report.Findings.GroupBy(f => f.Kind))
+        foreach (var note in report.Notes)
         {
             Line();
-            Line($"#### {PrCheckText.Heading(group.Key)}");
-            Line();
-            foreach (var f in group)
-            {
-                Line($"- **{f.Title}** (`{Location(f)}`)<br>{f.Body}<br>**Fix:** {f.Fix}");
-            }
+            Line($"> {note}");
         }
 
         return sb.ToString();
@@ -44,21 +51,28 @@ public static class PrCheckRenderers
         if (report.Findings.Count == 0)
         {
             Line($"{report.Summary}. {PrCheckText.CleanDetail(report.AddedMigrations.Count, report.BaseRef)}");
-            return sb.ToString();
+        }
+        else
+        {
+            Line(report.Summary);
+            foreach (var group in report.Findings.GroupBy(f => f.Kind))
+            {
+                Line();
+                Line(PrCheckText.Heading(group.Key));
+                foreach (var f in group)
+                {
+                    Line($"  - {f.Title}");
+                    Line($"    {Location(f)}");
+                    Line($"    {Plain(f.Body)}");
+                    Line($"    Fix: {Plain(f.Fix)}");
+                }
+            }
         }
 
-        Line(report.Summary);
-        foreach (var group in report.Findings.GroupBy(f => f.Kind))
+        foreach (var note in report.Notes)
         {
             Line();
-            Line(PrCheckText.Heading(group.Key));
-            foreach (var f in group)
-            {
-                Line($"  - {f.Title}");
-                Line($"    {Location(f)}");
-                Line($"    {Plain(f.Body)}");
-                Line($"    Fix: {Plain(f.Fix)}");
-            }
+            Line($"Note: {note}");
         }
 
         return sb.ToString();
@@ -92,6 +106,7 @@ public static class PrCheckRenderers
                 line = f.Line,
             }),
             warnings = report.Warnings.Select(w => new { file = w.FilePath, message = w.Message }),
+            notes = report.Notes,
         };
 
         return JsonSerializer.Serialize(dto, JsonOptions).Replace("\r\n", "\n", StringComparison.Ordinal) + "\n";
@@ -103,6 +118,7 @@ public static class PrCheckRenderers
         PrCheckKind.SnapshotChangedOnBothSides => "snapshot",
         PrCheckKind.MigrationOrder => "order",
         PrCheckKind.LockRisk => "lock",
+        PrCheckKind.PendingModelChanges => "model",
         _ => throw new ArgumentOutOfRangeException(nameof(kind)),
     };
 

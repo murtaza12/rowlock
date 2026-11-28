@@ -76,9 +76,31 @@ public class PrCheckRenderersTests
     public void Fail_on_parsing()
     {
         Assert.Equal(["order", "outdated"], PrCheckCommand.ParseFailOn("outdated, order").Order());
-        Assert.Equal(["lock-blocks", "lock-breaks", "lock-warning", "order", "outdated", "snapshot"], PrCheckCommand.ParseFailOn("any").Order());
+        Assert.Equal(["lock-blocks", "lock-breaks", "lock-warning", "model", "order", "outdated", "snapshot"], PrCheckCommand.ParseFailOn("any").Order());
         Assert.Empty(PrCheckCommand.ParseFailOn(null));
-        Assert.Contains("lock-blocks, lock-breaks, lock-warning, lock-check, any", Assert.Throws<RowLockUsageException>(() => PrCheckCommand.ParseFailOn("lock")).Message);
+        Assert.Contains("lock-blocks, lock-breaks, lock-warning, lock-check, model, any", Assert.Throws<RowLockUsageException>(() => PrCheckCommand.ParseFailOn("lock")).Message);
+    }
+
+    [Fact]
+    public void Notes_render_in_every_format_and_do_not_count_as_findings()
+    {
+        var report = Report() with { Notes = ["Model check skipped: dotnet-ef isn't installed."] };
+
+        var md = PrCheckRenderers.Markdown(report);
+        Assert.Contains("**No migration conflicts found.**", md);
+        Assert.EndsWith("\n> Model check skipped: dotnet-ef isn't installed.\n", md);
+        Assert.Contains("Note: Model check skipped", PrCheckRenderers.Text(report));
+        using var doc = JsonDocument.Parse(PrCheckRenderers.Json(report));
+        Assert.Equal("Model check skipped: dotnet-ef isn't installed.", doc.RootElement.GetProperty("notes")[0].GetString());
+    }
+
+    [Fact]
+    public void Model_finding_has_its_own_heading_and_key()
+    {
+        var report = Report().WithModelCheck(new ModelCheckResult(ModelCheckStatus.PendingChanges), "src/Orders.Api");
+
+        Assert.Contains("#### Model changes without a migration", PrCheckRenderers.Markdown(report));
+        Assert.Equal("model", PrCheckRenderers.FailOnKey(report.Findings[0]));
     }
 
     [Fact]

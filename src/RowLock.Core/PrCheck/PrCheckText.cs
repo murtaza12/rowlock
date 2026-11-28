@@ -23,8 +23,19 @@ public static class PrCheckText
         PrCheckKind.SnapshotChangedOnBothSides => "Model snapshot changed on both sides",
         PrCheckKind.MigrationOrder => "Migration order",
         PrCheckKind.LockRisk => "Lock risk",
+        PrCheckKind.PendingModelChanges => "Model changes without a migration",
         _ => throw new ArgumentOutOfRangeException(nameof(kind)),
     };
+
+    public static string PendingModelTitle(string context) => $"The {context} model has changes that no migration covers";
+
+    public static string PendingModelBody(string context) =>
+        $"`dotnet ef migrations has-pending-model-changes` reports that the {context} model differs from the model snapshot. " +
+        "Deploying this branch won't apply those changes to the database.";
+
+    public const string PendingModelFix =
+        "Run `dotnet ef migrations add <Name>` and commit the migration. If the snapshot or a migration was edited by hand " +
+        "(for example while resolving a merge), regenerate them instead of patching them.";
 
     public static string RiskLabel(LockRules.LockRisk risk) => risk switch
     {

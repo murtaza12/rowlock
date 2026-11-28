@@ -4,6 +4,7 @@ using RowLock.Cli.Status;
 using RowLock.Core;
 using RowLock.Core.History;
 using RowLock.Core.PrCheck;
+using RowLock.Data.Ef;
 using RowLock.Data.Git;
 using Spectre.Console.Cli;
 
@@ -38,6 +39,14 @@ public sealed class PrCheckSettings : CommandSettings
     [CommandOption("--lock-rules")]
     [Description("Also check the Up() of added migrations for operations that lock tables or break a rolling deploy.")]
     public bool LockRules { get; set; }
+
+    [CommandOption("--check-model")]
+    [Description("Also run dotnet ef migrations has-pending-model-changes (EF Core 8+) to catch model changes with no migration. Builds the project; skipped with a note if dotnet-ef isn't available.")]
+    public bool CheckModel { get; set; }
+
+    [CommandOption("--startup-project <PATH>")]
+    [Description("Startup project for --check-model, when it isn't the migrations project. Default: the --project.")]
+    public string? StartupProject { get; set; }
 
     [CommandOption("--provider <PROVIDER>")]
     [Description("Database for --lock-rules: sqlserver or postgres. Default: the provider in rowlock.json, if all environments share one.")]
@@ -109,6 +118,15 @@ public sealed class PrCheckCommand : Command<PrCheckSettings>
 
         var report = PrChecker.Run(git, new PrCheckRequest(settings.Base.Trim(), migrationsDirectory, settings.Context ?? config?.Context, lockProvider));
 
+        if (settings.CheckModel)
+        {
+            // Runs against the working tree (in CI, the checked-out HEAD). Pass the context we resolved, so
+            // dotnet ef doesn't have to guess when the project has several.
+            var startup = settings.StartupProject is null ? project : Path.GetFullPath(settings.StartupProject, cwd);
+            var result = DotnetEfModelChecker.Check(cwd, project, startup, report.ContextName);
+            report = report.WithModelCheck(result, relativeProject);
+        }
+
         foreach (var w in report.Warnings)
         {
             Console.Error.WriteLine($"warning: {w.FilePath}: {w.Message}");
@@ -127,7 +145,7 @@ public sealed class PrCheckCommand : Command<PrCheckSettings>
         return report.Findings.Any(f => failOn.Contains(PrCheckRenderers.FailOnKey(f))) ? ExitCodes.DriftMatchedFailOn : ExitCodes.Ok;
     }
 
-    private static readonly string[] AllKeys = ["outdated", "snapshot", "order", "lock-blocks", "lock-breaks", "lock-warning", "lock-check"];
+    private static readonly string[] AllKeys = ["outdated", "snapshot", "order", "lock-blocks", "lock-breaks", "lock-warning", "lock-check", "model"];
 
     /// <summary>Keys as produced by <see cref="PrCheckRenderers.FailOnKey"/>. "any" is everything except lock-check.</summary>
     public static HashSet<string> ParseFailOn(string? value)

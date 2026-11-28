@@ -203,7 +203,9 @@ Each finding names the file and migration, says what's wrong and gives the fix. 
 | `-f, --format <FORMAT>` | `text` | `text`, `markdown` (a PR comment starting with `<!-- rowlock -->`) or `json`. |
 | `--lock-rules` | off | Also check `Up()` of the migrations this branch adds for lock risks (below). |
 | `--provider <PROVIDER>` | from rowlock.json | `sqlserver` or `postgres`, for `--lock-rules`. Read from rowlock.json when all environments use one provider. |
-| `--fail-on <CHECKS>` | never fail | `outdated`, `snapshot`, `order`, `lock-blocks`, `lock-breaks`, `lock-warning`, `lock-check`, or `any` (all but `lock-check`). Comma-separated. |
+| `--check-model` | off | Also run `dotnet ef migrations has-pending-model-changes` (EF Core 8+) to catch model changes that have no migration. It builds the project (as any `dotnet ef` command does) but doesn't connect to a database. If `dotnet-ef` is missing or the build fails, the check is skipped with a note, never reported as a finding. |
+| `--startup-project <PATH>` | the `--project` | Startup project for `--check-model`, if it isn't the migrations project. |
+| `--fail-on <CHECKS>` | never fail | `outdated`, `snapshot`, `order`, `lock-blocks`, `lock-breaks`, `lock-warning`, `lock-check`, `model`, or `any` (all but `lock-check`). Comma-separated. |
 | `--skip-when-clean` | off | Print nothing when there are no findings. |
 
 ### Lock rules (`--lock-rules`)
