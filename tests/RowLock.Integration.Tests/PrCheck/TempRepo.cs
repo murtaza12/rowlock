@@ -81,10 +81,10 @@ internal sealed class TempRepo : IDisposable
     /// Adds a migration the way <c>dotnet ef migrations add</c> does: migration file, Designer file,
     /// and a change to the context's model snapshot.
     /// </summary>
-    public void AddMigration(string id, string context = "AppDbContext", string folder = Migrations)
+    public void AddMigration(string id, string context = "AppDbContext", string folder = Migrations, string up = "")
     {
         var cls = id[(id.IndexOf('_') + 1)..];
-        Write($"{folder}/{id}.cs", $"partial class {cls} : Migration {{ protected override void Up(MigrationBuilder b) {{ }} }}\n");
+        Write($"{folder}/{id}.cs", $"partial class {cls} : Migration\n{{\n    protected override void Up(MigrationBuilder migrationBuilder)\n    {{\n{up}\n    }}\n}}\n");
         Write($"{folder}/{id}.Designer.cs", $$"""
             [DbContext(typeof({{context}}))]
             [Migration("{{id}}")]

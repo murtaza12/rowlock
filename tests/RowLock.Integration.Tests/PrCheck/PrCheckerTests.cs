@@ -78,7 +78,7 @@ public sealed class PrCheckerTests : IDisposable
         // Both sides changed the snapshot too; ordering is not repeated for the same migration.
         Assert.Contains(report.Findings, f => f.Kind == PrCheckKind.SnapshotChangedOnBothSides && f.File == Snapshot);
         Assert.DoesNotContain(report.Findings, f => f.Kind == PrCheckKind.MigrationOrder);
-        Assert.Equal("RowLock found 2 migration problems against main", report.Summary);
+        Assert.Equal("RowLock found 2 migration issues against main", report.Summary);
     }
 
     [Fact]
@@ -226,6 +226,31 @@ public sealed class PrCheckerTests : IDisposable
         {
             Directory.Delete(dir);
         }
+    }
+
+    [Fact]
+    public void Lock_rules_analyse_only_migrations_added_on_this_branch()
+    {
+        // Risky operation already on main: not this PR's concern.
+        _repo.AddMigration("20261019000000_OldIndex", up: """        migrationBuilder.CreateIndex(name: "IX_A", table: "Orders", column: "A");""");
+        _repo.Commit("Old index (#2)");
+        _repo.Checkout("feature", create: true);
+        _repo.AddMigration("20261120110000_AddStatusIndex", up: """        migrationBuilder.CreateIndex(name: "IX_Orders_Status", table: "Orders", column: "Status");""");
+        _repo.Commit("Index status");
+
+        var withoutRules = PrChecker.Run(GitProcessClient.Open(_repo.Root), new PrCheckRequest("main", TempRepo.Migrations, null));
+        Assert.Empty(withoutRules.Findings);
+
+        var report = PrChecker.Run(GitProcessClient.Open(_repo.Root),
+            new PrCheckRequest("main", TempRepo.Migrations, null, Core.History.DatabaseProvider.Postgres));
+
+        var f = Assert.Single(report.Findings);
+        Assert.Equal(PrCheckKind.LockRisk, f.Kind);
+        Assert.Equal(Core.LockRules.LockRisk.Blocks, f.Risk);
+        Assert.Equal("Blocks: Creating index IX_Orders_Status on Orders", f.Title);
+        Assert.Equal("20261120110000_AddStatusIndex", f.MigrationId);
+        Assert.Equal($"{TempRepo.Migrations}/20261120110000_AddStatusIndex.cs", f.File);
+        Assert.Equal(5, f.Line);
     }
 
     [Theory]

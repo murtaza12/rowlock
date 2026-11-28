@@ -201,8 +201,32 @@ Each finding names the file and migration, says what's wrong and gives the fix. 
 | `-b, --base <REF>` | required | Branch the PR merges into, e.g. `origin/main`. |
 | `-p, --project`, `-c, --context`, `--migrations-folder`, `--config` | as for `status` | |
 | `-f, --format <FORMAT>` | `text` | `text`, `markdown` (a PR comment starting with `<!-- rowlock -->`) or `json`. |
-| `--fail-on <CHECKS>` | never fail | `outdated`, `snapshot`, `order`, `any` (comma-separated). |
+| `--lock-rules` | off | Also check `Up()` of the migrations this branch adds for lock risks (below). |
+| `--provider <PROVIDER>` | from rowlock.json | `sqlserver` or `postgres`, for `--lock-rules`. Read from rowlock.json when all environments use one provider. |
+| `--fail-on <CHECKS>` | never fail | `outdated`, `snapshot`, `order`, `lock-blocks`, `lock-breaks`, `lock-warning`, `lock-check`, or `any` (all but `lock-check`). Comma-separated. |
 | `--skip-when-clean` | off | Print nothing when there are no findings. |
+
+### Lock rules (`--lock-rules`)
+
+RowLock reads the `migrationBuilder` calls in `Up()` (it doesn't need a build) and rates each risky one **Blocks**, **Breaks deploy**, **Warning** or **Check**. Operations on a table created earlier in the same `Up()` are skipped, because a new table has no rows yet.
+
+| Operation | SQL Server | PostgreSQL |
+|---|---|---|
+| `AlterColumn`: CLR type change (e.g. `int` → `long`) | Blocks | Blocks |
+| `AlterColumn`: wider string, or NOT NULL → nullable | safe | safe |
+| `AlterColumn`: shorter string (incl. `max` → `450` when an index is added) | Warning | Warning |
+| `AlterColumn`: nullable → NOT NULL | Warning | Warning |
+| `AlterColumn`: anything RowLock can't classify | Check | Check |
+| `CreateIndex` | Warning, unless `.IsCreatedOnline()` | Blocks, unless `.IsCreatedConcurrently()` |
+| `CreateIndex` with `unique: true` | also warns that duplicates make it fail | same |
+| `DropColumn`, `DropTable`, `RenameColumn`, `RenameTable` | Breaks deploy | Breaks deploy |
+| `AddColumn` NOT NULL, no default | Blocks | Blocks |
+| `AddColumn` NOT NULL with a default | Check (edition-dependent) | safe (Check for SQL defaults) |
+| `AddForeignKey` | Warning | Warning |
+| `DropIndex` | Check | Check |
+| `Sql(...)`: `UPDATE` / `DELETE` | Warning | Warning |
+| `Sql(...)`: `CREATE INDEX` without `ONLINE = ON` / `CONCURRENTLY` | Warning | Blocks |
+| `Sql(...)`: `ALTER TABLE` | Check | Check |
 
 Exit codes are as for `status`: `0` OK, `1` a finding matched `--fail-on`, `2` usage error (including a missing `--base` ref). In CI, check out with `fetch-depth: 0`, otherwise git can't find the merge-base.
 

@@ -29,7 +29,7 @@ public static class PrCheckRenderers
             Line();
             foreach (var f in group)
             {
-                Line($"- **{f.Title}** (`{f.File}`)<br>{f.Body}<br>**Fix:** {f.Fix}");
+                Line($"- **{f.Title}** (`{Location(f)}`)<br>{f.Body}<br>**Fix:** {f.Fix}");
             }
         }
 
@@ -55,7 +55,7 @@ public static class PrCheckRenderers
             foreach (var f in group)
             {
                 Line($"  - {f.Title}");
-                Line($"    {f.File}");
+                Line($"    {Location(f)}");
                 Line($"    {Plain(f.Body)}");
                 Line($"    Fix: {Plain(f.Fix)}");
             }
@@ -88,6 +88,8 @@ public static class PrCheckRenderers
                 body = Plain(f.Body),
                 fix = Plain(f.Fix),
                 relatedMigrationIds = f.RelatedMigrationIds,
+                risk = f.Risk is null ? null : RiskKey(f.Risk.Value),
+                line = f.Line,
             }),
             warnings = report.Warnings.Select(w => new { file = w.FilePath, message = w.Message }),
         };
@@ -100,8 +102,23 @@ public static class PrCheckRenderers
         PrCheckKind.OutdatedMigration => "outdated",
         PrCheckKind.SnapshotChangedOnBothSides => "snapshot",
         PrCheckKind.MigrationOrder => "order",
+        PrCheckKind.LockRisk => "lock",
         _ => throw new ArgumentOutOfRangeException(nameof(kind)),
     };
+
+    public static string RiskKey(Core.LockRules.LockRisk risk) => risk switch
+    {
+        Core.LockRules.LockRisk.Blocks => "blocks",
+        Core.LockRules.LockRisk.BreaksDeploy => "breaks",
+        Core.LockRules.LockRisk.Warning => "warning",
+        Core.LockRules.LockRisk.Check => "check",
+        _ => throw new ArgumentOutOfRangeException(nameof(risk)),
+    };
+
+    /// <summary>The --fail-on key that matches this finding.</summary>
+    public static string FailOnKey(PrFinding f) => f.Risk is { } r ? "lock-" + RiskKey(r) : KindKey(f.Kind);
+
+    private static string Location(PrFinding f) => f.Line is { } line ? $"{f.File}:{line}" : f.File;
 
     private static string Code(string text) => $"`{text}`";
 

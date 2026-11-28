@@ -5,7 +5,8 @@ using RowLock.Core.Migrations;
 namespace RowLock.Core.PrCheck;
 
 /// <param name="MigrationsDirectory">Repo-relative, forward slashes (e.g. <c>src/Orders.Api/Migrations</c>).</param>
-public sealed record PrCheckRequest(string BaseRef, string MigrationsDirectory, string? Context);
+/// <param name="LockRulesProvider">When set, also analyse the Up() of added migrations for lock risks on this provider.</param>
+public sealed record PrCheckRequest(string BaseRef, string MigrationsDirectory, string? Context, History.DatabaseProvider? LockRulesProvider = null);
 
 /// <summary>
 /// Compares HEAD with merge-base(base, HEAD) and with base. Sets used below (IDs of the selected context):
@@ -101,8 +102,35 @@ public static partial class PrChecker
             }
         }
 
-        var ordered = findings.OrderBy(f => f.Kind).ThenBy(f => f.MigrationId ?? f.File, StringComparer.Ordinal).ToList();
-        return new PrCheckReport(request.BaseRef, baseCommit, head, mergeBase, context, added, ordered, selection.Warnings);
+        // 4. Lock risk: only Up() of the migrations this branch adds.
+        var warnings = selection.Warnings.ToList();
+        if (request.LockRulesProvider is { } provider && added.Count > 0)
+        {
+            var files = added.Select(a => MigrationFile(a.FilePath)).ToList();
+            var sources = git.ReadFiles(head, files);
+            foreach (var a in added)
+            {
+                var file = MigrationFile(a.FilePath);
+                if (!sources.TryGetValue(file, out var source))
+                {
+                    warnings.Add(new DiscoveryWarning(file, $"Expected the migration code for {a.Id} here; lock rules were skipped for it."));
+                    continue;
+                }
+
+                findings.AddRange(LockRules.LockRuleAnalyzer.Analyze(source, provider).Select(l => new PrFinding(
+                    PrCheckKind.LockRisk, a.Id, file,
+                    $"{PrCheckText.RiskLabel(l.Risk)}: {l.Title}",
+                    l.Body, l.Fix, [], l.Risk, l.Line)));
+            }
+        }
+
+        var ordered = findings
+            .OrderBy(f => f.Kind)
+            .ThenBy(f => f.Risk ?? 0)
+            .ThenBy(f => f.MigrationId ?? f.File, StringComparer.Ordinal)
+            .ThenBy(f => f.Line ?? 0)
+            .ToList();
+        return new PrCheckReport(request.BaseRef, baseCommit, head, mergeBase, context, added, ordered, warnings);
     }
 
     /// <summary>"(#123)" at the end of a squash-merge subject, or GitHub's "Merge pull request #123 from …".</summary>

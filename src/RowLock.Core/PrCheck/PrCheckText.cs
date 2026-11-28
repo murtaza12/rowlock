@@ -6,8 +6,8 @@ public static class PrCheckText
     public static string Summary(int findings, int added, string baseRef) => findings switch
     {
         0 => "No migration conflicts found",
-        1 => $"RowLock found 1 migration problem against {baseRef}",
-        _ => $"RowLock found {findings} migration problems against {baseRef}",
+        1 => $"RowLock found 1 migration issue against {baseRef}",
+        _ => $"RowLock found {findings} migration issues against {baseRef}",
     };
 
     public static string CleanDetail(int added, string baseRef) => added switch
@@ -22,7 +22,17 @@ public static class PrCheckText
         PrCheckKind.OutdatedMigration => "Outdated migration",
         PrCheckKind.SnapshotChangedOnBothSides => "Model snapshot changed on both sides",
         PrCheckKind.MigrationOrder => "Migration order",
+        PrCheckKind.LockRisk => "Lock risk",
         _ => throw new ArgumentOutOfRangeException(nameof(kind)),
+    };
+
+    public static string RiskLabel(LockRules.LockRisk risk) => risk switch
+    {
+        LockRules.LockRisk.Blocks => "Blocks",
+        LockRules.LockRisk.BreaksDeploy => "Breaks deploy",
+        LockRules.LockRisk.Warning => "Warning",
+        LockRules.LockRisk.Check => "Check",
+        _ => throw new ArgumentOutOfRangeException(nameof(risk)),
     };
 
     public static string OutdatedTitle(string id, IReadOnlyList<string> newerOnBase, string baseRef) =>

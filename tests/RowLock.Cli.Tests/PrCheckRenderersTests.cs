@@ -29,7 +29,7 @@ public class PrCheckRenderersTests
     {
         var md = PrCheckRenderers.Markdown(Report(Outdated, SnapshotBoth));
 
-        Assert.StartsWith("<!-- rowlock -->\n**RowLock found 2 migration problems against `origin/main`.**\n", md);
+        Assert.StartsWith("<!-- rowlock -->\n**RowLock found 2 migration issues against `origin/main`.**\n", md);
         Assert.Contains("#### Outdated migration", md);
         Assert.Contains("#### Model snapshot changed on both sides", md);
         Assert.Contains("- **20261120110000_AddInvoices was created without 20261122090000_AddOrderStatus from origin/main** (`Migrations/20261120110000_AddInvoices.cs`)<br>", md);
@@ -51,7 +51,7 @@ public class PrCheckRenderersTests
     {
         var text = PrCheckRenderers.Text(Report(Outdated));
 
-        Assert.StartsWith("RowLock found 1 migration problem against origin/main\n", text);
+        Assert.StartsWith("RowLock found 1 migration issue against origin/main\n", text);
         Assert.Contains("    Fix: Run dotnet ef migrations add AddInvoices again.", text);
     }
 
@@ -75,9 +75,27 @@ public class PrCheckRenderersTests
     [Fact]
     public void Fail_on_parsing()
     {
-        Assert.Equal([PrCheckKind.OutdatedMigration, PrCheckKind.MigrationOrder], PrCheckCommand.ParseFailOn("outdated, order").Order());
-        Assert.Equal(3, PrCheckCommand.ParseFailOn("any").Count);
+        Assert.Equal(["order", "outdated"], PrCheckCommand.ParseFailOn("outdated, order").Order());
+        Assert.Equal(["lock-blocks", "lock-breaks", "lock-warning", "order", "outdated", "snapshot"], PrCheckCommand.ParseFailOn("any").Order());
         Assert.Empty(PrCheckCommand.ParseFailOn(null));
-        Assert.Contains("outdated, snapshot, order, any", Assert.Throws<RowLockUsageException>(() => PrCheckCommand.ParseFailOn("lock")).Message);
+        Assert.Contains("lock-blocks, lock-breaks, lock-warning, lock-check, any", Assert.Throws<RowLockUsageException>(() => PrCheckCommand.ParseFailOn("lock")).Message);
+    }
+
+    [Fact]
+    public void Lock_findings_show_line_risk_and_fail_on_key()
+    {
+        var lockFinding = new PrFinding(PrCheckKind.LockRisk, Added.Id, "Migrations/20261120110000_AddInvoices.cs",
+            "Blocks: Creating index IX_Orders_Status on Orders", "body", "fix", [], Core.LockRules.LockRisk.Blocks, 14);
+
+        Assert.Contains("(`Migrations/20261120110000_AddInvoices.cs:14`)", PrCheckRenderers.Markdown(Report(lockFinding)));
+        Assert.Contains("#### Lock risk", PrCheckRenderers.Markdown(Report(lockFinding)));
+        Assert.Equal("lock-blocks", PrCheckRenderers.FailOnKey(lockFinding));
+        Assert.Equal("outdated", PrCheckRenderers.FailOnKey(Outdated));
+
+        using var doc = JsonDocument.Parse(PrCheckRenderers.Json(Report(lockFinding)));
+        var f = doc.RootElement.GetProperty("findings")[0];
+        Assert.Equal("lock", f.GetProperty("check").GetString());
+        Assert.Equal("blocks", f.GetProperty("risk").GetString());
+        Assert.Equal(14, f.GetProperty("line").GetInt32());
     }
 }

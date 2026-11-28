@@ -2,6 +2,7 @@ using System.ComponentModel;
 using RowLock.Cli.Config;
 using RowLock.Cli.Status;
 using RowLock.Core;
+using RowLock.Core.History;
 using RowLock.Core.PrCheck;
 using RowLock.Data.Git;
 using Spectre.Console.Cli;
@@ -31,8 +32,16 @@ public sealed class PrCheckSettings : CommandSettings
     public string? Format { get; set; }
 
     [CommandOption("--fail-on <CHECKS>")]
-    [Description("Exit 1 when any of these are found: outdated, snapshot, order, any. Comma-separated. Default: never fail.")]
+    [Description("Exit 1 when any of these are found: outdated, snapshot, order, lock-blocks, lock-breaks, lock-warning, lock-check, any (all but lock-check). Comma-separated. Default: never fail.")]
     public string? FailOn { get; set; }
+
+    [CommandOption("--lock-rules")]
+    [Description("Also check the Up() of added migrations for operations that lock tables or break a rolling deploy.")]
+    public bool LockRules { get; set; }
+
+    [CommandOption("--provider <PROVIDER>")]
+    [Description("Database for --lock-rules: sqlserver or postgres. Default: the provider in rowlock.json, if all environments share one.")]
+    public string? Provider { get; set; }
 
     [CommandOption("--skip-when-clean")]
     [Description("Print nothing when there are no findings (so no PR comment is posted).")]
@@ -84,7 +93,21 @@ public sealed class PrCheckCommand : Command<PrCheckSettings>
         var migrationsFolder = (settings.MigrationsFolder ?? config?.MigrationsFolder ?? "Migrations").Replace('\\', '/').Trim('/');
         var migrationsDirectory = relativeProject == "." ? migrationsFolder : $"{relativeProject}/{migrationsFolder}";
 
-        var report = PrChecker.Run(git, new PrCheckRequest(settings.Base.Trim(), migrationsDirectory, settings.Context ?? config?.Context));
+        DatabaseProvider? lockProvider = null;
+        if (settings.LockRules)
+        {
+            lockProvider = settings.Provider is not null
+                ? OptionParsers.ParseProvider(settings.Provider, "--provider")
+                : ProviderFromConfig(config)
+                  ?? throw new RowLockUsageException(
+                      "--lock-rules needs to know the database: pass --provider sqlserver or --provider postgres (or list environments with one provider in rowlock.json).");
+        }
+        else if (settings.Provider is not null)
+        {
+            throw new RowLockUsageException("--provider only matters with --lock-rules. Add --lock-rules, or remove --provider.");
+        }
+
+        var report = PrChecker.Run(git, new PrCheckRequest(settings.Base.Trim(), migrationsDirectory, settings.Context ?? config?.Context, lockProvider));
 
         foreach (var w in report.Warnings)
         {
@@ -101,25 +124,42 @@ public sealed class PrCheckCommand : Command<PrCheckSettings>
             });
         }
 
-        return report.Findings.Any(f => failOn.Contains(f.Kind)) ? ExitCodes.DriftMatchedFailOn : ExitCodes.Ok;
+        return report.Findings.Any(f => failOn.Contains(PrCheckRenderers.FailOnKey(f))) ? ExitCodes.DriftMatchedFailOn : ExitCodes.Ok;
     }
 
-    public static HashSet<PrCheckKind> ParseFailOn(string? value)
+    private static readonly string[] AllKeys = ["outdated", "snapshot", "order", "lock-blocks", "lock-breaks", "lock-warning", "lock-check"];
+
+    /// <summary>Keys as produced by <see cref="PrCheckRenderers.FailOnKey"/>. "any" is everything except lock-check.</summary>
+    public static HashSet<string> ParseFailOn(string? value)
     {
-        var result = new HashSet<PrCheckKind>();
+        var result = new HashSet<string>(StringComparer.Ordinal);
         foreach (var part in (value ?? string.Empty).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         {
-            switch (part.ToLowerInvariant())
+            var key = part.ToLowerInvariant();
+            if (key == "any")
             {
-                case "outdated": result.Add(PrCheckKind.OutdatedMigration); break;
-                case "snapshot": result.Add(PrCheckKind.SnapshotChangedOnBothSides); break;
-                case "order": result.Add(PrCheckKind.MigrationOrder); break;
-                case "any": result.UnionWith(Enum.GetValues<PrCheckKind>()); break;
-                default:
-                    throw new RowLockUsageException($"Unknown --fail-on value '{part}'. Use a comma-separated list of: outdated, snapshot, order, any.");
+                result.UnionWith(AllKeys.Where(k => k != "lock-check"));
+            }
+            else if (AllKeys.Contains(key))
+            {
+                result.Add(key);
+            }
+            else
+            {
+                throw new RowLockUsageException($"Unknown --fail-on value '{part}'. Use a comma-separated list of: {string.Join(", ", AllKeys)}, any.");
             }
         }
 
         return result;
+    }
+
+    /// <summary>The provider, if every environment in rowlock.json uses the same one.</summary>
+    private static DatabaseProvider? ProviderFromConfig(ConfigFile? config)
+    {
+        var providers = config?.Environments
+            .Select(e => e.Entry.Provider is null ? (DatabaseProvider?)null : OptionParsers.ParseProvider(e.Entry.Provider, "rowlock.json"))
+            .Distinct()
+            .ToList();
+        return providers is { Count: 1 } ? providers[0] : null;
     }
 }
