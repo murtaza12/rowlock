@@ -68,7 +68,16 @@ public sealed class StatusCommand : AsyncCommand<StatusSettings>
             Environment.GetEnvironmentVariable);
 
         var view = await runner.BuildAsync(options, cancellationToken).ConfigureAwait(false);
-        StatusRunner.Render(view, options.Format, Console.Out, Console.Error, AnsiConsole.Console);
+
+        // Redirected output (CI logs, files, pipes) has no width limit; Spectre would otherwise assume 80
+        // columns and break cells mid-word.
+        var console = AnsiConsole.Console;
+        if (Console.IsOutputRedirected)
+        {
+            console.Profile.Width = 240;
+        }
+
+        StatusRunner.Render(view, options.Format, Console.Out, Console.Error, console);
         return ExitCodes.For(view.Report, options.FailOn);
     }
 }

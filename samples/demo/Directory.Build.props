@@ -1,0 +1,3 @@
+﻿<Project>
+  <!-- Stops the RowLock repo's Directory.Build.props from applying to the demo. -->
+</Project>

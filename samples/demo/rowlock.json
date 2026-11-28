@@ -1,0 +1,10 @@
+{
+  "project": "Orders.Api",
+  "context": "AppDbContext",
+  "environments": {
+    "dev":     { "provider": "sqlserver", "connectionStringEnv": "ROWLOCK_DEV",     "label": "Dev" },
+    "staging": { "provider": "sqlserver", "connectionStringEnv": "ROWLOCK_STAGING", "label": "Staging" },
+    "uat":     { "provider": "sqlserver", "connectionStringEnv": "ROWLOCK_UAT",     "label": "UAT" },
+    "prod":    { "provider": "sqlserver", "connectionStringEnv": "ROWLOCK_PROD",    "label": "Production" }
+  }
+}
