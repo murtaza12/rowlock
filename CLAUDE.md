@@ -1,5 +1,7 @@
 # RowLock — build brief
 
+> **Current milestone: v0.2.** v0.1 (status, pr-check, GitHub Action, demo) is done. Read `docs/brief-v0.2.md` for the v0.2 scope: a multi-context bug fix, snapshot export/compare, and Azure DevOps PR comments.
+
 You are helping Muhammad Murtaza (senior .NET engineer, 6 years of C#, EF Core, SQL Server, PostgreSQL, Azure) build the first real version of **RowLock**.
 
 RowLock keeps EF Core migrations in sync across a team and across environments. The landing page (rowlock.dev) is done and approved. This repo builds the **free, open-source version** people can install and try on launch day:
