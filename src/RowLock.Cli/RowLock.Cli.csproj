@@ -15,7 +15,8 @@
     <PackageTags>efcore;entity-framework-core;migrations;sqlserver;postgresql;dotnet-tool;ci</PackageTags>
     <PackageProjectUrl>https://rowlock.dev</PackageProjectUrl>
     <PackageReadmeFile>README.md</PackageReadmeFile>
-    <!-- TODO(license): choose before publishing to nuget.org, e.g. <PackageLicenseExpression>MIT</PackageLicenseExpression>, and add LICENSE. -->
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <Copyright>Copyright (c) 2026 Muhammad Murtaza</Copyright>
   </PropertyGroup>
 
   <ItemGroup>

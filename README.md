@@ -192,3 +192,7 @@ dotnet test
 ```
 
 The integration tests start SQL Server 2022 and PostgreSQL 17 with Testcontainers, so Docker must be running. The first run downloads the images; SQL Server's is large.
+
+## License
+
+[MIT](LICENSE)
