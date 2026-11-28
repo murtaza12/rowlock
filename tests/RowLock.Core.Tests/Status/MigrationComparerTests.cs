@@ -206,6 +206,7 @@ public class MigrationComparerTests
         ]);
 
         Assert.True(report.AllUnreachable);
+        Assert.Equal("No environments could be read", report.Summary); // never a false "All 0 ... match"
     }
 
     [Fact]

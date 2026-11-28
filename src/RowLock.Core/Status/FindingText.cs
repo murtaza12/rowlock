@@ -30,8 +30,35 @@ public static class FindingText
 
     public static string UnreachableBody(string maskedReason) => maskedReason;
 
+    public static string KindLabel(FindingKind kind) => kind switch
+    {
+        FindingKind.NotInCode => "Not in code",
+        FindingKind.Gap => "Gap",
+        FindingKind.Behind => "Behind",
+        FindingKind.InSync => "In sync",
+        FindingKind.Unreachable => "Unreachable",
+        _ => throw new ArgumentOutOfRangeException(nameof(kind)),
+    };
+
+    /// <summary>Table cell text for an environment column. Empty for <see cref="MigrationState.Absent"/>.</summary>
+    public static string StateLabel(MigrationState state) => state switch
+    {
+        MigrationState.Applied => "applied",
+        MigrationState.Pending => "pending",
+        MigrationState.Gap => "gap",
+        MigrationState.NotInCode => "not in code",
+        MigrationState.Absent => string.Empty,
+        MigrationState.Unknown => "?",
+        _ => throw new ArgumentOutOfRangeException(nameof(state)),
+    };
+
+    /// <summary>Table cell text for the Code column.</summary>
+    public static string CodeLabel(bool inCode) => inCode ? "yes" : "missing";
+
     public static string Summary(int outOfSync, int compared) =>
-        outOfSync == 0
+        compared == 0
+            ? "No environments could be read"
+            : outOfSync == 0
             ? $"All {compared} environments match your code"
             : $"{outOfSync} of {compared} environments are out of sync with your code";
 }

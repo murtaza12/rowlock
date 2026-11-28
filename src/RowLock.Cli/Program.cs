@@ -1,11 +1,39 @@
+using RowLock.Cli.Status;
+using RowLock.Core;
+using Spectre.Console.Cli;
+
 namespace RowLock.Cli;
 
 internal static class Program
 {
-    // Placeholder until the `status` command lands (CLI step of weekend 1).
-    private static int Main()
+    private static async Task<int> Main(string[] args)
     {
-        Console.Error.WriteLine("rowlock: commands are not implemented yet.");
-        return 2;
+        var app = new CommandApp();
+        app.Configure(c =>
+        {
+            c.SetApplicationName("rowlock");
+            c.PropagateExceptions();
+            c.UseStrictParsing(); // A mistyped flag must fail, not be ignored.
+            c.AddCommand<StatusCommand>("status")
+                .WithExample("status")
+                .WithExample("status", "--env", "dev=sqlserver:ROWLOCK_DEV", "--env", "prod=postgres:ROWLOCK_PROD")
+                .WithExample("status", "--format", "json")
+                .WithExample("status", "--fail-on", "not-in-code,gap");
+        });
+
+        try
+        {
+            return await app.RunAsync(args).ConfigureAwait(false);
+        }
+        catch (RowLockUsageException ex)
+        {
+            await Console.Error.WriteLineAsync($"rowlock: {ex.Message}").ConfigureAwait(false);
+            return ExitCodes.UsageError;
+        }
+        catch (CommandAppException ex)
+        {
+            await Console.Error.WriteLineAsync($"rowlock: {ex.Message} Run 'rowlock status --help' for usage.").ConfigureAwait(false);
+            return ExitCodes.UsageError;
+        }
     }
 }
