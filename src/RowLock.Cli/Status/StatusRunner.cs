@@ -48,7 +48,17 @@ public sealed class StatusRunner(
     /// <exception cref="Core.RowLockUsageException">Project, folder or context problems (exit code 2).</exception>
     public async Task<StatusView> BuildAsync(StatusOptions options, CancellationToken cancellationToken)
     {
-        var selection = ContextSelector.Select(migrationSource(options).Discover(), options.Context);
+        var discovery = migrationSource(options).Discover();
+        var selection = ContextSelector.Select(discovery, options.Context);
+
+        // Contexts sharing one history table: their rows are not "not in code" for the selected context.
+        var otherContexts = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var m in discovery.Migrations
+                     .Where(m => m.ContextName != selection.ContextName)
+                     .OrderBy(m => m.ContextName, StringComparer.Ordinal))
+        {
+            otherContexts.TryAdd(m.Id, m.ContextName);
+        }
 
         // Environments whose variable isn't set are reported as unreachable; the rest are read in parallel.
         var histories = new EnvironmentHistory?[options.Environments.Count];
@@ -74,7 +84,7 @@ public sealed class StatusRunner(
             histories[toRead[j].Index] = read[j];
         }
 
-        var report = MigrationComparer.Compare(selection.Migrations.Select(m => m.Id), histories.Select(h => h!).ToList());
+        var report = MigrationComparer.Compare(selection.Migrations.Select(m => m.Id), histories.Select(h => h!).ToList(), otherContexts);
         return new StatusView(report, selection.ContextName, options.Environments, selection.Warnings);
     }
 

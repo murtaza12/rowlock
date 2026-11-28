@@ -49,10 +49,19 @@ public sealed record EnvironmentComparison(
     IReadOnlyList<string> Pending,
     IReadOnlyList<string> NotInCode)
 {
+    /// <summary>
+    /// Applied migrations that belong to another DbContext in the code (shared history table).
+    /// Not part of the comparison and never a finding. Sorted ordinally by ID.
+    /// </summary>
+    public IReadOnlyList<OtherContextMigration> OtherContexts { get; init; } = [];
+
     public bool IsReachable => State != HistoryState.Unreachable;
 
     public bool InSync => IsReachable && Gaps.Count == 0 && Pending.Count == 0 && NotInCode.Count == 0;
 }
+
+/// <summary>An applied migration that belongs to another DbContext in the code.</summary>
+public sealed record OtherContextMigration(string Id, string Context);
 
 /// <summary>One table row: a migration ID and its state in code and in each environment.</summary>
 public sealed record MigrationRow(
@@ -70,4 +79,11 @@ public sealed record StatusReport(
     public int OutOfSyncCount => Environments.Count(e => e.IsReachable && !e.InSync);
 
     public bool AllUnreachable => Environments.Count > 0 && Environments.All(e => !e.IsReachable);
+
+    /// <summary>Distinct other-context migrations across all environments, sorted by ID.</summary>
+    public IReadOnlyList<OtherContextMigration> IgnoredOtherContexts =>
+        Environments.SelectMany(e => e.OtherContexts)
+            .DistinctBy(m => m.Id, StringComparer.Ordinal)
+            .OrderBy(m => m.Id, StringComparer.Ordinal)
+            .ToList();
 }

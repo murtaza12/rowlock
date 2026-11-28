@@ -191,6 +191,89 @@ public class StatusRunnerTests
         Assert.Contains("Gap: UAT is missing 20261120110000_AddInvoices", text);
     }
 
+    private const string AddReports = "20261105080000_AddReports";
+    private const string AddReportSchedules = "20261122120000_AddReportSchedules";
+    private const string AddAuditLog = "20261110090000_AddAuditLog";
+
+    /// <summary>AppDbContext (the parity code) plus ReportingDbContext and AuditDbContext migrations in the same project.</summary>
+    private sealed class MultiContextSource : IMigrationSource
+    {
+        public MigrationDiscovery Discover() => new(
+            Code.Select(id => M(id, "AppDbContext"))
+                .Append(M(AddReports, "ReportingDbContext"))
+                .Append(M(AddReportSchedules, "ReportingDbContext"))
+                .Append(M(AddAuditLog, "AuditDbContext"))
+                .ToList(),
+            [],
+            "Migrations");
+
+        private static CodeMigration M(string id, string context) => new(id, context, context, $"Migrations/{context}/{id}.Designer.cs");
+    }
+
+    private static Task<StatusView> SharedTable(Dictionary<string, string[]> applied, params (string Name, string Label)[] envs) =>
+        new StatusRunner(_ => new MultiContextSource(), new EnvironmentsReader([new FakeReader(applied)]), _ => "cs")
+            .BuildAsync(Options(FailOn.None, envs) with { Context = "AppDbContext" }, CancellationToken.None);
+
+    [Fact]
+    public async Task Shared_history_table_with_two_contexts_has_no_false_finding()
+    {
+        var view = await SharedTable(new() { ["Dev"] = [.. Code, AddReports, AddReportSchedules] }, ("dev", "Dev"));
+
+        Assert.Equal("All 1 environments match your code", view.Report.Summary);
+        Assert.Equal(FindingKind.InSync, Assert.Single(view.Report.Findings).Kind);
+        Assert.Equal(ExitCodes.Ok, ExitCodes.For(view.Report, FailOn.NotInCode));
+        Assert.Equal(Code, view.Report.Rows.Select(r => r.Id));
+
+        using var doc = JsonDocument.Parse(JsonRenderer.Render(view));
+        var others = doc.RootElement.GetProperty("environments")[0].GetProperty("otherContexts");
+        Assert.Equal(2, others.GetArrayLength());
+        Assert.Equal(AddReports, others[0].GetProperty("id").GetString());
+        Assert.Equal("ReportingDbContext", others[0].GetProperty("context").GetString());
+        Assert.Empty(doc.RootElement.GetProperty("environments")[0].GetProperty("notInCode").EnumerateArray());
+
+        var markdown = MarkdownRenderer.Render(view);
+        Assert.Contains("\n\n_Ignored 2 migrations that belong to ReportingDbContext._\n\n", markdown);
+        Assert.DoesNotContain(AddReports, markdown);
+        Assert.DoesNotContain("Not in code", markdown);
+    }
+
+    [Fact]
+    public async Task Shared_history_table_still_flags_a_genuine_hotfix()
+    {
+        var view = await SharedTable(
+            new() { ["Production"] = [.. Code, AddReports, AddAuditLog, Hotfix] },
+            ("prod", "Production"));
+
+        var finding = Assert.Single(view.Report.Findings);
+        Assert.Equal(FindingKind.NotInCode, finding.Kind);
+        Assert.Equal($"Production has {Hotfix}", finding.Title);
+        Assert.Equal(ExitCodes.DriftMatchedFailOn, ExitCodes.For(view.Report, FailOn.NotInCode));
+        Assert.Equal([Hotfix], view.Report.Environments[0].NotInCode);
+
+        var writer = new StringWriter();
+        var console = AnsiConsole.Create(new AnsiConsoleSettings
+        {
+            Ansi = AnsiSupport.No,
+            ColorSystem = ColorSystemSupport.NoColors,
+            Out = new AnsiConsoleOutput(writer),
+        });
+        console.Profile.Width = 160;
+        TableRenderer.Render(view, console);
+        var text = writer.ToString();
+
+        Assert.Contains("Ignored 2 migrations that belong to AuditDbContext and ReportingDbContext.", text);
+        Assert.Contains("Not in code: Production has " + Hotfix, text);
+        Assert.DoesNotContain(AddAuditLog, text);
+    }
+
+    [Fact]
+    public async Task No_other_contexts_means_no_ignored_line()
+    {
+        var markdown = MarkdownRenderer.Render(await Parity());
+
+        Assert.DoesNotContain("Ignored", markdown);
+    }
+
     [Fact]
     public void Json_and_markdown_keep_warnings_off_stdout()
     {

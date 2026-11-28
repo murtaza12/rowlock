@@ -28,6 +28,12 @@ public static class MarkdownRenderer
             Line($"| `{row.Id}` | {FindingText.CodeLabel(row.InCode)} | " + string.Join(" | ", cells) + " |");
         }
 
+        if (FindingText.IgnoredOtherContexts(report.IgnoredOtherContexts) is { } ignored)
+        {
+            Line();
+            Line($"_{Escape(ignored)}_");
+        }
+
         Line();
         foreach (var f in report.Findings)
         {

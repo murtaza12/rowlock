@@ -238,6 +238,87 @@ public class MigrationComparerTests
         Assert.Contains("listed more than once", ex.Message);
     }
 
+    private const string AddReports = "20261105080000_AddReports";
+    private const string AddReportSchedules = "20261122120000_AddReportSchedules";
+
+    private static readonly Dictionary<string, string> Reporting = new()
+    {
+        [AddReports] = "ReportingDbContext",
+        [AddReportSchedules] = "ReportingDbContext",
+    };
+
+    [Fact]
+    public void Shared_history_table_other_context_migrations_are_not_findings()
+    {
+        var report = MigrationComparer.Compare(Code,
+            [EnvironmentHistory.Applied("Dev", [.. Code, AddReports, AddReportSchedules])], Reporting);
+        var dev = report.Environments.Single();
+
+        Assert.True(dev.InSync);
+        Assert.Empty(dev.NotInCode);
+        Assert.Equal(Code, dev.Applied);
+        Assert.Equal([new OtherContextMigration(AddReports, "ReportingDbContext"), new OtherContextMigration(AddReportSchedules, "ReportingDbContext")], dev.OtherContexts);
+        Assert.Equal("All 1 environments match your code", report.Summary);
+        Assert.Equal(FindingKind.InSync, Assert.Single(report.Findings).Kind);
+        Assert.DoesNotContain(report.Rows, r => r.Id == AddReports || r.Id == AddReportSchedules);
+    }
+
+    [Fact]
+    public void Other_context_migrations_do_not_move_latest_or_create_gaps()
+    {
+        // AddReportSchedules sorts after AddInvoices; it must not turn the pending AddInvoiceDueDate into anything else.
+        var report = MigrationComparer.Compare(Code,
+            [EnvironmentHistory.Applied("Staging", [.. Code[..5], AddReportSchedules])], Reporting);
+        var staging = report.Environments.Single();
+
+        Assert.Equal(AddInvoices, staging.Latest);
+        Assert.Empty(staging.Gaps);
+        Assert.Equal([AddInvoiceDueDate], staging.Pending);
+    }
+
+    [Fact]
+    public void Genuine_hotfix_is_still_not_in_code_with_shared_history_table()
+    {
+        var report = MigrationComparer.Compare(Code,
+            [EnvironmentHistory.Applied("Production", [.. Code, AddReports, Hotfix])], Reporting);
+        var prod = report.Environments.Single();
+
+        Assert.Equal([Hotfix], prod.NotInCode);
+        Assert.Equal([new OtherContextMigration(AddReports, "ReportingDbContext")], prod.OtherContexts);
+        AssertFinding(Assert.Single(report.Findings), FindingKind.NotInCode, "Production", $"Production has {Hotfix}", [Hotfix]);
+        Assert.Contains(report.Rows, r => r.Id == Hotfix && r.States["Production"] == MigrationState.NotInCode);
+    }
+
+    [Fact]
+    public void Other_context_map_entries_that_are_also_in_code_stay_in_the_comparison()
+    {
+        var report = MigrationComparer.Compare(Code,
+            [EnvironmentHistory.Applied("Dev", Code)], new Dictionary<string, string> { [InitialCreate] = "ReportingDbContext" });
+        var dev = report.Environments.Single();
+
+        Assert.True(dev.InSync);
+        Assert.Contains(InitialCreate, dev.Applied);
+        Assert.Empty(dev.OtherContexts);
+    }
+
+    [Theory]
+    [InlineData(new[] { "ReportingDbContext" }, "Ignored 1 migration that belongs to ReportingDbContext.")]
+    [InlineData(new[] { "ReportingDbContext", "ReportingDbContext", "ReportingDbContext" }, "Ignored 3 migrations that belong to ReportingDbContext.")]
+    [InlineData(new[] { "ReportingDbContext", "AuditDbContext" }, "Ignored 2 migrations that belong to AuditDbContext and ReportingDbContext.")]
+    [InlineData(new[] { "C", "A", "B" }, "Ignored 3 migrations that belong to A, B and C.")]
+    public void Ignored_other_contexts_line(string[] contexts, string expected)
+    {
+        var ignored = contexts.Select((c, i) => new OtherContextMigration($"2026110{i}000000_M{i}", c)).ToList();
+
+        Assert.Equal(expected, FindingText.IgnoredOtherContexts(ignored));
+    }
+
+    [Fact]
+    public void No_ignored_other_contexts_means_no_line()
+    {
+        Assert.Null(FindingText.IgnoredOtherContexts([]));
+    }
+
     private static void AssertFinding(Finding f, FindingKind kind, string env, string title, string[] ids)
     {
         Assert.Equal(kind, f.Kind);

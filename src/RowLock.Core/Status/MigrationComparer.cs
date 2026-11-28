@@ -6,26 +6,48 @@ namespace RowLock.Core.Status;
 /// </summary>
 public static class MigrationComparer
 {
-    public static StatusReport Compare(IEnumerable<string> codeMigrationIds, IReadOnlyList<EnvironmentHistory> environments)
+    /// <param name="codeMigrationIds">Migration IDs of the selected DbContext.</param>
+    /// <param name="environments">What each environment has applied.</param>
+    /// <param name="otherContextMigrations">
+    /// Migration ID → DbContext name for migrations that belong to <em>other</em> DbContexts in the code
+    /// (several contexts can share one history table). Applied IDs in this map are neither "applied" nor
+    /// "not in code": they are left out of the comparison and the rows, and only listed in
+    /// <see cref="EnvironmentComparison.OtherContexts"/>. IDs that are also in <paramref name="codeMigrationIds"/> are ignored here.
+    /// </param>
+    public static StatusReport Compare(
+        IEnumerable<string> codeMigrationIds,
+        IReadOnlyList<EnvironmentHistory> environments,
+        IReadOnlyDictionary<string, string>? otherContextMigrations = null)
     {
         ArgumentNullException.ThrowIfNull(codeMigrationIds);
         ArgumentNullException.ThrowIfNull(environments);
         EnsureUniqueNames(environments);
 
         var code = codeMigrationIds.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList();
-        var comparisons = environments.Select(e => CompareOne(code, e)).ToList();
+        var codeSet = new HashSet<string>(code, StringComparer.Ordinal);
+        var others = (otherContextMigrations ?? new Dictionary<string, string>())
+            .Where(kv => !codeSet.Contains(kv.Key))
+            .ToDictionary(kv => kv.Key, kv => kv.Value, StringComparer.Ordinal);
+
+        var comparisons = environments.Select(e => CompareOne(code, e, others)).ToList();
 
         return new StatusReport(
             CodeMigrations: code,
             Environments: comparisons,
-            Rows: BuildRows(code, environments, comparisons),
+            Rows: BuildRows(code, environments, comparisons, others),
             Findings: BuildFindings(comparisons),
             Summary: BuildSummary(comparisons));
     }
 
-    private static EnvironmentComparison CompareOne(IReadOnlyList<string> code, EnvironmentHistory env)
+    private static EnvironmentComparison CompareOne(
+        IReadOnlyList<string> code, EnvironmentHistory env, IReadOnlyDictionary<string, string> others)
     {
-        var applied = env.AppliedIds;
+        var applied = env.AppliedIds.Where(id => !others.ContainsKey(id)).ToHashSet(StringComparer.Ordinal);
+        var otherContexts = env.AppliedIds
+            .Where(others.ContainsKey)
+            .Order(StringComparer.Ordinal)
+            .Select(id => new OtherContextMigration(id, others[id]))
+            .ToList();
         var codeSet = new HashSet<string>(code, StringComparer.Ordinal);
 
         // code is sorted ordinally, so the last match is the highest ID present in both.
@@ -37,17 +59,21 @@ public static class MigrationComparer
         var pending = latest is null ? missing : missing.Where(id => string.CompareOrdinal(id, latest) > 0).ToList();
         var notInCode = applied.Where(id => !codeSet.Contains(id)).Order(StringComparer.Ordinal).ToList();
 
-        return new EnvironmentComparison(env.Name, env.State, env.UnreachableReason, latest, inBoth, gaps, pending, notInCode);
+        return new EnvironmentComparison(env.Name, env.State, env.UnreachableReason, latest, inBoth, gaps, pending, notInCode)
+        {
+            OtherContexts = otherContexts,
+        };
     }
 
     private static List<MigrationRow> BuildRows(
         IReadOnlyList<string> code,
         IReadOnlyList<EnvironmentHistory> environments,
-        IReadOnlyList<EnvironmentComparison> comparisons)
+        IReadOnlyList<EnvironmentComparison> comparisons,
+        IReadOnlyDictionary<string, string> others)
     {
         var codeSet = new HashSet<string>(code, StringComparer.Ordinal);
         var allIds = code
-            .Concat(environments.SelectMany(e => e.AppliedIds))
+            .Concat(environments.SelectMany(e => e.AppliedIds).Where(id => !others.ContainsKey(id)))
             .Distinct(StringComparer.Ordinal)
             .Order(StringComparer.Ordinal);
 

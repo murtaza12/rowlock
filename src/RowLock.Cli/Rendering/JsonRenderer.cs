@@ -50,6 +50,7 @@ public static class JsonRenderer
                 gaps = c.Gaps,
                 pending = c.Pending,
                 notInCode = c.NotInCode,
+                otherContexts = c.OtherContexts.Select(o => new { id = o.Id, context = o.Context }),
             }),
             migrations = report.Rows.Select(r => new
             {

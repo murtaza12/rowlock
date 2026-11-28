@@ -34,6 +34,11 @@ public static class TableRenderer
         }
 
         console.Write(table);
+        if (FindingText.IgnoredOtherContexts(report.IgnoredOtherContexts) is { } ignored)
+        {
+            console.MarkupLine($"[grey]{Markup.Escape(ignored)}[/]");
+        }
+
         console.WriteLine();
 
         foreach (var e in envs.Where(e => e.State == HistoryState.NoHistoryTable))

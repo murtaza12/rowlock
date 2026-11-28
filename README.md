@@ -159,9 +159,12 @@ Fields may be added within a schema version; renaming or removing one bumps `sch
     "reason": null,                                          // why it was unreachable (masked)
     "inSync": false,
     "latest": "20261112161500_AddOrderStatus",
-    "applied": ["..."], "gaps": [], "pending": ["..."], "notInCode": ["..."]
+    "applied": ["..."], "gaps": [], "pending": ["..."], "notInCode": ["..."],
+    "otherContexts": [{ "id": "20261105080000_AddReports", "context": "ReportingDbContext" }]
+                                                             // applied rows owned by another DbContext in the code
+                                                             // (shared history table): ignored, never a finding
   }],
-  "migrations": [{                                           // one per ID in code or any environment
+  "migrations": [{                                           // one per ID in code or any environment (other contexts' IDs excluded)
     "id": "20261120110000_AddInvoices",
     "inCode": true,
     "environments": { "dev": "applied", "uat": "gap", "prod": "pending" }

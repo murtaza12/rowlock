@@ -61,4 +61,24 @@ public static class FindingText
             : outOfSync == 0
             ? $"All {compared} environments match your code"
             : $"{outOfSync} of {compared} environments are out of sync with your code";
+
+    /// <summary>
+    /// Quiet note under the table, e.g. "Ignored 3 migrations that belong to ReportingDbContext."
+    /// Null when nothing was ignored. Never a finding.
+    /// </summary>
+    public static string? IgnoredOtherContexts(IReadOnlyList<OtherContextMigration> ignored)
+    {
+        if (ignored.Count == 0)
+        {
+            return null;
+        }
+
+        var contexts = ignored.Select(m => m.Context).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList();
+        var names = contexts.Count == 1
+            ? contexts[0]
+            : string.Join(", ", contexts.Take(contexts.Count - 1)) + " and " + contexts[^1];
+        return ignored.Count == 1
+            ? $"Ignored 1 migration that belongs to {names}."
+            : $"Ignored {ignored.Count} migrations that belong to {names}.";
+    }
 }
