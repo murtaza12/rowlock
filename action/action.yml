@@ -1,0 +1,111 @@
+name: RowLock pr-check
+description: Comment on a pull request when its EF Core migrations collide with the base branch or will lock a table.
+author: Muhammad Murtaza
+branding:
+  icon: database
+  color: blue
+
+inputs:
+  project:
+    description: Folder or .csproj that contains the migrations. Default "project" in rowlock.json, else the repository root.
+    required: false
+    default: ''
+  context:
+    description: DbContext to check. Required when the project has migrations for more than one.
+    required: false
+    default: ''
+  base:
+    description: Branch the pull request merges into. Default origin/<the PR's base branch>.
+    required: false
+    default: ''
+  provider:
+    description: sqlserver or postgres, for the lock rules. Default the provider in rowlock.json.
+    required: false
+    default: ''
+  lock-rules:
+    description: Check Up() of added migrations for operations that lock tables or break a rolling deploy.
+    required: false
+    default: 'true'
+  check-model:
+    description: Also run dotnet ef migrations has-pending-model-changes (EF Core 8+). Builds the project.
+    required: false
+    default: 'false'
+  fail-on:
+    description: 'Fail the job when any of these are found (comma-separated): outdated, snapshot, order, lock-blocks, lock-breaks, lock-warning, lock-check, model, any. Default: never fail.'
+    required: false
+    default: ''
+  comment-when-clean:
+    description: Post "No migration conflicts found" when there are no findings. An existing RowLock comment is always updated, so it never goes stale.
+    required: false
+    default: 'true'
+  dotnet-version:
+    description: .NET SDK to install. RowLock runs on 8 or later; with check-model, use the SDK your project builds with.
+    required: false
+    default: '8.0.x'
+  rowlock-version:
+    description: RowLock version to install. Default the latest.
+    required: false
+    default: ''
+  tool-source:
+    description: Extra NuGet source for the RowLock package (e.g. a folder with a locally packed .nupkg). For testing.
+    required: false
+    default: ''
+  working-directory:
+    description: Folder to run in. Default the repository root.
+    required: false
+    default: '.'
+  github-token:
+    description: Token used to read and write the PR comment. Needs pull-requests write.
+    required: false
+    default: ${{ github.token }}
+
+outputs:
+  clean:
+    description: '"true" when RowLock found nothing.'
+    value: ${{ steps.check.outputs.clean }}
+  exit-code:
+    description: Exit code of rowlock pr-check (0 OK, 1 a finding matched fail-on, 2 usage error).
+    value: ${{ steps.check.outputs.exit-code }}
+  report:
+    description: Path of the Markdown report.
+    value: ${{ steps.check.outputs.report }}
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-dotnet@v4
+      with:
+        dotnet-version: ${{ inputs.dotnet-version }}
+
+    - name: Install RowLock
+      shell: bash
+      env:
+        RL_VERSION: ${{ inputs.rowlock-version }}
+        RL_SOURCE: ${{ inputs.tool-source }}
+      run: |
+        args=(RowLock --global)
+        [ -n "$RL_VERSION" ] && args+=(--version "$RL_VERSION")
+        [ -n "$RL_SOURCE" ] && args+=(--add-source "$RL_SOURCE")
+        # update installs when missing, and keeps self-hosted runners current.
+        dotnet tool update "${args[@]}" || dotnet tool install "${args[@]}"
+        echo "$HOME/.dotnet/tools" >> "$GITHUB_PATH"
+
+    - name: Check migrations
+      id: check
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      # Inputs go through env, never straight into the script, so they can't inject shell code.
+      env:
+        GH_TOKEN: ${{ inputs.github-token }}
+        RL_PROJECT: ${{ inputs.project }}
+        RL_CONTEXT: ${{ inputs.context }}
+        RL_BASE: ${{ inputs.base }}
+        RL_BASE_REF: ${{ github.base_ref }}
+        RL_PROVIDER: ${{ inputs.provider }}
+        RL_LOCK_RULES: ${{ inputs.lock-rules }}
+        RL_CHECK_MODEL: ${{ inputs.check-model }}
+        RL_FAIL_ON: ${{ inputs.fail-on }}
+        RL_COMMENT_WHEN_CLEAN: ${{ inputs.comment-when-clean }}
+        RL_PR_NUMBER: ${{ github.event.pull_request.number }}
+        RL_REPO: ${{ github.repository }}
+      run: bash "$GITHUB_ACTION_PATH/run.sh"

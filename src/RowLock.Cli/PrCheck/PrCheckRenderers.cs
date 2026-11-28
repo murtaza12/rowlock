@@ -17,6 +17,7 @@ public static class PrCheckRenderers
         Line(Marker);
         if (report.Findings.Count == 0)
         {
+            // action/run.sh detects a clean report by this line starting "**No migration conflicts found.**".
             Line($"**{report.Summary}.** {PrCheckText.CleanDetail(report.AddedMigrations.Count, Code(report.BaseRef))}");
         }
         else

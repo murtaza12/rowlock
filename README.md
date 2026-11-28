@@ -232,6 +232,49 @@ RowLock reads the `migrationBuilder` calls in `Up()` (it doesn't need a build) a
 
 Exit codes are as for `status`: `0` OK, `1` a finding matched `--fail-on`, `2` usage error (including a missing `--base` ref). In CI, check out with `fetch-depth: 0`, otherwise git can't find the merge-base.
 
+### GitHub Action
+
+Add `.github/workflows/rowlock.yml`:
+
+```yaml
+name: RowLock
+on: pull_request
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  migrations:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0          # RowLock needs the history to find the merge-base
+      - uses: <owner>/rowlock/action@v1
+        with:
+          project: src/Orders.Api
+          provider: sqlserver     # or postgres; enables the lock rules
+          fail-on: outdated,snapshot
+```
+
+The Action posts **one** comment on the PR and edits it on every push. When the problems are fixed, the comment changes to "No migration conflicts found", so it never goes stale. The report also goes to the job summary.
+
+| Input | Default | |
+|---|---|---|
+| `project`, `context` | from rowlock.json | As for the CLI. |
+| `base` | `origin/<PR base branch>` | |
+| `provider` | from rowlock.json | `sqlserver` or `postgres`. Without one, the lock rules are skipped with a warning. |
+| `lock-rules` | `true` | |
+| `check-model` | `false` | Runs `dotnet ef migrations has-pending-model-changes`; set `dotnet-version` to your project's SDK. |
+| `fail-on` | empty (never fail) | As for `--fail-on`. |
+| `comment-when-clean` | `true` | `false` posts nothing on a clean PR (an existing comment is still updated). |
+| `dotnet-version` | `8.0.x` | |
+| `rowlock-version` | latest | Pin a version for fully repeatable runs. |
+| `working-directory` | `.` | |
+
+Pull requests from forks get a read-only token, so the Action can't comment there. It prints a warning, and the report is still in the job summary.
+
 ## Security
 
 - The only statement sent is `SELECT [MigrationId] FROM [schema].[table]` (SQL Server) or `SELECT "MigrationId" FROM "schema"."table"` (PostgreSQL). Connection pooling and Npgsql type loading are off, so the server sees nothing else. An integration test checks this against PostgreSQL's statement log.
