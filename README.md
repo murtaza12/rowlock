@@ -1,0 +1,194 @@
+# RowLock
+
+See which EF Core migrations each environment (dev, staging, UAT, prod) has applied, compared with your code.
+
+RowLock **only reads**. The only query it ever sends is `SELECT MigrationId FROM` your migration history table. It never applies, generates or edits migrations, and it never prints or stores connection strings.
+
+```
+AppDbContext: 6 migration(s) in code
+
+╭────────────────────────────────────────┬─────────┬─────────────┬─────────┬─────────┬─────────────╮
+│ Migration                              │ Code    │ Dev         │ Staging │ UAT     │ Production  │
+├────────────────────────────────────────┼─────────┼─────────────┼─────────┼─────────┼─────────────┤
+│ 20261002101500_InitialCreate           │ yes     │ applied     │ applied │ applied │ applied     │
+│ 20261018143000_AddCustomers            │ yes     │ applied     │ applied │ applied │ applied     │
+│ 20261103090000_AddOrders               │ yes     │ applied     │ applied │ applied │ applied     │
+│ 20261112161500_AddOrderStatus          │ yes     │ applied     │ applied │ applied │ applied     │
+│ 20261120110000_AddInvoices             │ yes     │ applied     │ applied │ gap     │ pending     │
+│ 20261121083000_HotfixOrderStatusLength │ missing │             │         │         │ not in code │
+│ 20261125170000_TempIndexTest           │ missing │ not in code │         │         │             │
+│ 20261126094500_AddInvoiceDueDate       │ yes     │ applied     │ pending │ applied │ pending     │
+╰────────────────────────────────────────┴─────────┴─────────────┴─────────┴─────────┴─────────────╯
+
+4 of 4 environments are out of sync with your code
+
+● Not in code: Dev has 20261125170000_TempIndexTest
+● Not in code: Production has 20261121083000_HotfixOrderStatusLength
+● Gap: UAT is missing 20261120110000_AddInvoices
+● Behind: Staging is 1 migration behind
+● Behind: Production is 2 migrations behind
+```
+
+## Quick start
+
+You need the .NET 8 SDK or later (RowLock runs on .NET 8, 9 and 10).
+
+**1. Install**
+
+```sh
+dotnet tool install -g RowLock
+```
+
+Or build it from this repo:
+
+```sh
+dotnet pack src/RowLock.Cli -c Release
+dotnet tool install -g --add-source ./nupkg RowLock
+```
+
+**2. Put each connection string in an environment variable.** RowLock takes the variable's *name*, so secrets stay out of shell history and config files.
+
+PowerShell:
+
+```powershell
+$env:ROWLOCK_DEV  = "Server=localhost;Database=Orders;Integrated Security=True;TrustServerCertificate=True"
+$env:ROWLOCK_PROD = "Server=prod-sql;Database=Orders;User Id=rowlock_reader;Password=..."
+```
+
+bash / zsh:
+
+```sh
+export ROWLOCK_DEV="Server=localhost;Database=Orders;Integrated Security=True;TrustServerCertificate=True"
+export ROWLOCK_PROD="Server=prod-sql;Database=Orders;User Id=rowlock_reader;Password=..."
+```
+
+**3. Run it from your repo**, pointing at the project that contains your `Migrations` folder:
+
+```sh
+rowlock status --project src/Orders.Api --env dev=sqlserver:ROWLOCK_DEV --env prod=sqlserver:ROWLOCK_PROD
+```
+
+No build is needed: RowLock reads `[Migration]` and `[DbContext]` from your `*.Designer.cs` files.
+
+**4. Optional: commit a `rowlock.json`** at the repo root so the whole team runs plain `rowlock status`. It holds no secrets.
+
+```json
+{
+  "project": "src/Orders.Api",
+  "context": "AppDbContext",
+  "migrationsFolder": "Migrations",
+  "environments": {
+    "dev":     { "provider": "sqlserver", "connectionStringEnv": "ROWLOCK_DEV",     "label": "Dev" },
+    "staging": { "provider": "sqlserver", "connectionStringEnv": "ROWLOCK_STAGING", "label": "Staging" },
+    "uat":     { "provider": "sqlserver", "connectionStringEnv": "ROWLOCK_UAT",     "label": "UAT" },
+    "prod":    { "provider": "postgres",  "connectionStringEnv": "ROWLOCK_PROD",    "label": "Production" }
+  }
+}
+```
+
+A read-only database login is enough. RowLock needs `SELECT` on the history table and nothing else.
+
+## What the states mean
+
+For each environment, `latest` is the newest migration that is both in your code and applied there.
+
+| State | Meaning |
+|---|---|
+| `applied` | In your code and applied. |
+| `pending` | In your code, not applied, newer than `latest`. The environment is behind. |
+| `gap` | In your code, not applied, but **older** than `latest`. The next update will apply it on top of a schema it wasn't written for. |
+| `not in code` | Applied, but not in your code: another branch, a local experiment or a manual hotfix. Commit it or remove it before the next deploy. |
+| `?` | The environment could not be read (the reason is listed under the table). |
+
+An environment with no history table is reported as "no migrations applied", not as an error.
+
+## `rowlock status` options
+
+| Option | Default | |
+|---|---|---|
+| `-p, --project <PATH>` | `project` in rowlock.json, else `.` | Folder or `.csproj` with the migrations. |
+| `-c, --context <NAME>` | `context` in rowlock.json | Required when the project has migrations for more than one DbContext. |
+| `--migrations-folder <PATH>` | `Migrations` | Relative to the project. Searched recursively. |
+| `-e, --env <NAME=PROVIDER:ENV_VAR>` | environments in rowlock.json | Repeatable. `PROVIDER` is `sqlserver` or `postgres`. Replaces the environments in rowlock.json. |
+| `-f, --format <FORMAT>` | `table` | `table`, `json` or `markdown`. |
+| `--fail-on <KINDS>` | never fail | Exit 1 if any are found: `not-in-code`, `gap`, `behind`, `unreachable`, `any` (comma-separated). |
+| `--config <PATH>` | search up to the git root | Path to rowlock.json. |
+| `--history-schema <NAME>` | `dbo` / `public` | History table schema for every environment. |
+| `--history-table <NAME>` | `__EFMigrationsHistory` | History table name for every environment. |
+
+Per-environment `historySchema` and `historyTable` can also be set in rowlock.json. Each environment is read in parallel with a 15-second timeout; one unreachable environment never stops the others.
+
+## Exit codes
+
+| Code | Meaning |
+|---|---|
+| `0` | OK, or drift found without a matching `--fail-on`. |
+| `1` | Drift matched `--fail-on`. |
+| `2` | Usage or config error (the message says what to fix). |
+| `3` | Every environment was unreachable. |
+
+## In CI
+
+```yaml
+- run: dotnet tool install -g RowLock
+- run: rowlock status --format markdown --fail-on not-in-code,gap >> "$GITHUB_STEP_SUMMARY"
+  env:
+    ROWLOCK_STAGING: ${{ secrets.ROWLOCK_STAGING }}
+    ROWLOCK_PROD: ${{ secrets.ROWLOCK_PROD }}
+```
+
+With `--format json` or `--format markdown`, stdout holds only the report; warnings go to stderr.
+
+## JSON output (`schemaVersion: 1`)
+
+Fields may be added within a schema version; renaming or removing one bumps `schemaVersion`.
+
+```jsonc
+{
+  "schemaVersion": 1,
+  "context": "AppDbContext",
+  "summary": "4 of 4 environments are out of sync with your code",
+  "outOfSyncCount": 4,
+  "environmentCount": 4,
+  "code": ["20261002101500_InitialCreate", "..."],          // migration IDs in code, sorted
+  "environments": [{
+    "name": "prod",                                          // key from rowlock.json / --env
+    "label": "Production",
+    "provider": "sqlserver",                                 // sqlserver | postgres
+    "state": "read",                                         // read | no-history-table | unreachable
+    "reason": null,                                          // why it was unreachable (masked)
+    "inSync": false,
+    "latest": "20261112161500_AddOrderStatus",
+    "applied": ["..."], "gaps": [], "pending": ["..."], "notInCode": ["..."]
+  }],
+  "migrations": [{                                           // one per ID in code or any environment
+    "id": "20261120110000_AddInvoices",
+    "inCode": true,
+    "environments": { "dev": "applied", "uat": "gap", "prod": "pending" }
+                                                             // applied | pending | gap | not-in-code | absent | unknown
+  }],
+  "findings": [{
+    "kind": "gap",                                           // not-in-code | gap | behind | in-sync | unreachable
+    "environment": "uat",
+    "title": "UAT is missing 20261120110000_AddInvoices",
+    "body": "...",
+    "migrationIds": ["20261120110000_AddInvoices"]
+  }],
+  "warnings": [{ "file": "Migrations/x.Designer.cs", "message": "..." }]
+}
+```
+
+## Security
+
+- The only statement sent is `SELECT [MigrationId] FROM [schema].[table]` (SQL Server) or `SELECT "MigrationId" FROM "schema"."table"` (PostgreSQL). Connection pooling and Npgsql type loading are off, so the server sees nothing else. An integration test checks this against PostgreSQL's statement log.
+- Connection strings come only from environment variables. rowlock.json refuses `connectionString` or `password` keys, and `--env` refuses a pasted connection string. Neither error prints the secret.
+- Errors show the server and database name only.
+- No telemetry.
+
+## Building and testing
+
+```sh
+dotnet test
+```
+
+The integration tests start SQL Server 2022 and PostgreSQL 17 with Testcontainers, so Docker must be running. The first run downloads the images; SQL Server's is large.

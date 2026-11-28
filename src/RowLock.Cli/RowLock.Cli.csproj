@@ -9,9 +9,18 @@
     <ToolCommandName>rowlock</ToolCommandName>
     <PackageId>RowLock</PackageId>
     <PackageOutputPath>../../nupkg</PackageOutputPath>
-    <Description>Shows which EF Core migrations each environment has applied, compared with your code. Read-only.</Description>
-    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <Version>0.1.0</Version>
+    <Authors>Muhammad Murtaza</Authors>
+    <Description>Shows which EF Core migrations each environment (dev, staging, UAT, prod) has applied, compared with your code. Read-only: the only query is SELECT MigrationId FROM the history table.</Description>
+    <PackageTags>efcore;entity-framework-core;migrations;sqlserver;postgresql;dotnet-tool;ci</PackageTags>
+    <PackageProjectUrl>https://rowlock.dev</PackageProjectUrl>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <!-- TODO(license): choose before publishing to nuget.org, e.g. <PackageLicenseExpression>MIT</PackageLicenseExpression>, and add LICENSE. -->
   </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="..\..\README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\RowLock.Core\RowLock.Core.csproj" />
