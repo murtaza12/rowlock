@@ -51,6 +51,23 @@ public static class DesignerFileParser
         return (migrations, warnings);
     }
 
+    /// <summary>DbContext names of model snapshot classes (<c>[DbContext(typeof(X))] class … : ModelSnapshot</c>) in a file.</summary>
+    public static IReadOnlyList<string> ParseSnapshotContexts(string sourceText)
+    {
+        var root = CSharpSyntaxTree.ParseText(sourceText).GetCompilationUnitRoot();
+        return root.DescendantNodes().OfType<ClassDeclarationSyntax>()
+            .Where(c => c.BaseList?.Types.Any(t => t.Type is NameSyntax n && SimpleName(n) == "ModelSnapshot") == true)
+            .Select(c => c.AttributeLists.SelectMany(l => l.Attributes).FirstOrDefault(a => SimpleName(a.Name) == "DbContext"))
+            .Select(a => a is null ? null : FirstArgument(a) as TypeOfExpressionSyntax)
+            .OfType<TypeOfExpressionSyntax>()
+            .Select(t =>
+            {
+                var written = t.Type.ToString().Replace("global::", string.Empty, StringComparison.Ordinal);
+                return written[(written.LastIndexOf('.') + 1)..];
+            })
+            .ToList();
+    }
+
     private static ExpressionSyntax? FirstArgument(AttributeSyntax attribute) =>
         attribute.ArgumentList?.Arguments.FirstOrDefault(a => a.NameEquals is null && a.NameColon is null)?.Expression;
 

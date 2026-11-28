@@ -178,6 +178,34 @@ Fields may be added within a schema version; renaming or removing one bumps `sch
 }
 ```
 
+## `rowlock pr-check`
+
+Checks the migrations a branch adds against the branch it will merge into. It needs only git (no database, no build):
+
+```sh
+rowlock pr-check --base origin/main --project src/Orders.Api
+```
+
+It compares `HEAD` with `base` and with their merge-base, and reports:
+
+| Check | `--fail-on` key | What it means |
+|---|---|---|
+| Outdated migration | `outdated` | `base` gained a migration with a higher ID after you branched. Your migration and snapshot were generated without it. The message names it and its PR number when the commit subject has `(#123)` or is a GitHub merge commit. |
+| Model snapshot changed on both sides | `snapshot` | `*ModelSnapshot.cs` changed on your branch and on `base`. Git may merge it cleanly and still get it wrong. |
+| Migration order | `order` | Your migration's ID sorts before the newest migration on `base`, so environments already past it would apply yours out of order. |
+
+Each finding names the file and migration, says what's wrong and gives the fix. The usual fix is: rebase, delete your migration's files, take `base`'s snapshot, and run `dotnet ef migrations add` again. Don't use `dotnet ef migrations remove` for this, because after the rebase it removes the newest migration, which isn't yours.
+
+| Option | Default | |
+|---|---|---|
+| `-b, --base <REF>` | required | Branch the PR merges into, e.g. `origin/main`. |
+| `-p, --project`, `-c, --context`, `--migrations-folder`, `--config` | as for `status` | |
+| `-f, --format <FORMAT>` | `text` | `text`, `markdown` (a PR comment starting with `<!-- rowlock -->`) or `json`. |
+| `--fail-on <CHECKS>` | never fail | `outdated`, `snapshot`, `order`, `any` (comma-separated). |
+| `--skip-when-clean` | off | Print nothing when there are no findings. |
+
+Exit codes are as for `status`: `0` OK, `1` a finding matched `--fail-on`, `2` usage error (including a missing `--base` ref). In CI, check out with `fetch-depth: 0`, otherwise git can't find the merge-base.
+
 ## Security
 
 - The only statement sent is `SELECT [MigrationId] FROM [schema].[table]` (SQL Server) or `SELECT "MigrationId" FROM "schema"."table"` (PostgreSQL). Connection pooling and Npgsql type loading are off, so the server sees nothing else. An integration test checks this against PostgreSQL's statement log.

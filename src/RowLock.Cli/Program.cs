@@ -19,6 +19,9 @@ internal static class Program
                 .WithExample("status", "--env", "dev=sqlserver:ROWLOCK_DEV", "--env", "prod=postgres:ROWLOCK_PROD")
                 .WithExample("status", "--format", "json")
                 .WithExample("status", "--fail-on", "not-in-code,gap");
+            c.AddCommand<PrCheck.PrCheckCommand>("pr-check")
+                .WithExample("pr-check", "--base", "origin/main")
+                .WithExample("pr-check", "--base", "origin/main", "--format", "markdown", "--fail-on", "outdated,snapshot");
         });
 
         try
