@@ -6,3 +6,6 @@ TestResults/
 .vs/
 .idea/
 samples/demo/rowlock-collision-demo/
+
+# demo videos (published separately)
+samples/demo/media/*.mp4

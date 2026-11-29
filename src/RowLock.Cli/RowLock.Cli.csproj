@@ -11,16 +11,21 @@
     <PackageOutputPath>../../nupkg</PackageOutputPath>
     <Version>0.1.0</Version>
     <Authors>Muhammad Murtaza</Authors>
-    <Description>Shows which EF Core migrations each environment (dev, staging, UAT, prod) has applied, compared with your code. Read-only: the only query is SELECT MigrationId FROM the history table.</Description>
+    <Description>Keeps EF Core migrations in sync across your team and environments. `rowlock status` shows which migrations dev, staging, UAT and prod have applied compared with your code. `rowlock pr-check` flags outdated branches, snapshot conflicts, out-of-order migrations and lock-risky operations on pull requests. Read-only: the only database query is SELECT MigrationId FROM the history table.</Description>
     <PackageTags>efcore;entity-framework-core;migrations;sqlserver;postgresql;dotnet-tool;ci</PackageTags>
     <PackageProjectUrl>https://rowlock.dev</PackageProjectUrl>
     <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageIcon>icon.png</PackageIcon>
+    <RepositoryUrl>https://github.com/murtaza12/rowlock</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <PackageReleaseNotes>First public release: rowlock status (SQL Server, PostgreSQL), rowlock pr-check, GitHub Action with sticky PR comment.</PackageReleaseNotes>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <Copyright>Copyright (c) 2026 Muhammad Murtaza</Copyright>
   </PropertyGroup>
 
   <ItemGroup>
     <None Include="..\..\README.md" Pack="true" PackagePath="\" />
+    <None Include="..\..\assets\icon.png" Pack="true" PackagePath="\" />
   </ItemGroup>
 
   <ItemGroup>

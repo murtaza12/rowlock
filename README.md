@@ -255,7 +255,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0          # RowLock needs the history to find the merge-base
-      - uses: <owner>/rowlock/action@v1
+      - uses: murtaza12/rowlock/action@v1
         with:
           project: src/Orders.Api
           provider: sqlserver     # or postgres; enables the lock rules
