@@ -127,6 +127,24 @@ Running `docker compose up -d` again re-seeds from scratch.
 3. *(0:35)* "Two developers, two branches, git merges it cleanly." `./collide.ps1`.
 4. *(0:50)* Show `pr-comment.md` rendered (or the real PR): it names the migration, the PR it collided with, and the fix.
 
+### Recorded versions
+
+`status.tape` and `collide.tape` record both parts with [VHS](https://github.com/charmbracelet/vhs) (110×38 terminal, Catppuccin Mocha, PowerShell). They write MP4 and GIF to `media/`. On Windows:
+
+```powershell
+winget install charmbracelet.vhs tsl0922.ttyd Gyan.FFmpeg.Essentials
+```
+
+Then, from this folder with the databases seeded:
+
+```powershell
+vhs status.tape
+```
+
+```powershell
+vhs collide.tape
+```
+
 ## How the demo is built
 
 - `Orders.Api/` is a normal EF Core 10 project (`net10.0`, SQL Server). Its migrations were generated with `dotnet ef migrations add` and renamed to the IDs used by RowLock's parity test, so `rowlock status` here shows exactly what the website's Environment Compare shows.
