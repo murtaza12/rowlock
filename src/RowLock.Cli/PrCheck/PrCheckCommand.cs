@@ -144,14 +144,32 @@ public sealed class PrCheckCommand : Command<PrCheckSettings>
             {
                 "markdown" => PrCheckRenderers.Markdown(report),
                 "json" => PrCheckRenderers.Json(report),
-                _ => PrCheckRenderers.Text(report),
+                _ => PrCheckRenderers.Text(report, TerminalWidth()),
             });
         }
 
         return report.Findings.Any(f => failOn.Contains(PrCheckRenderers.FailOnKey(f))) ? ExitCodes.DriftMatchedFailOn : ExitCodes.Ok;
     }
 
-    private static readonly string[] AllKeys = ["outdated", "snapshot", "order", "lock-blocks", "lock-breaks", "lock-warning", "lock-check", "model"];
+    /// <summary>The console's width when writing to a terminal; null (no wrapping) when output is redirected.</summary>
+    private static int? TerminalWidth()
+    {
+        if (Console.IsOutputRedirected)
+        {
+            return null;
+        }
+
+        try
+        {
+            return Console.WindowWidth > 0 ? Console.WindowWidth : null;
+        }
+        catch (IOException)
+        {
+            return null;
+        }
+    }
+
+    private static readonly string[] AllKeys =["outdated", "snapshot", "order", "lock-blocks", "lock-breaks", "lock-warning", "lock-check", "model"];
 
     /// <summary>Keys as produced by <see cref="PrCheckRenderers.FailOnKey"/>. "any" is everything except lock-check.</summary>
     public static HashSet<string> ParseFailOn(string? value)

@@ -55,6 +55,69 @@ public class PrCheckRenderersTests
         Assert.Contains("    Fix: Run dotnet ef migrations add AddInvoices again.", text);
     }
 
+    private static readonly PrFinding LongFinding = new(
+        PrCheckKind.SnapshotChangedOnBothSides, null, "Migrations/AppDbContextModelSnapshot.cs",
+        "Migrations/AppDbContextModelSnapshot.cs changed on this branch and on origin/main",
+        "Both this branch and origin/main changed the model snapshot since they diverged, so the merged snapshot can be wrong.",
+        "Rebase on origin/main and take its snapshot (`git checkout origin/main -- Migrations/AppDbContextModelSnapshot.cs`).",
+        []);
+
+    [Fact]
+    public void Text_without_a_width_does_not_wrap()
+    {
+        var text = PrCheckRenderers.Text(Report(LongFinding));
+
+        Assert.Contains($"    {LongFinding.Body}\n", text);
+    }
+
+    [Fact]
+    public void Text_wraps_at_the_width_with_a_hanging_indent_and_never_splits_a_word()
+    {
+        var text = PrCheckRenderers.Text(Report(LongFinding), 52);
+        var lines = text.TrimEnd('\n').Split('\n');
+
+        Assert.All(lines, l => Assert.True(l.Length <= 52 || !l.Trim().Contains(' '), $"too long: '{l}'"));
+        Assert.Equal(
+            """
+            RowLock found 1 migration issue against origin/main
+
+            Model snapshot changed on both sides
+              - Migrations/AppDbContextModelSnapshot.cs changed
+                on this branch and on origin/main
+                Migrations/AppDbContextModelSnapshot.cs
+                Both this branch and origin/main changed the
+                model snapshot since they diverged, so the
+                merged snapshot can be wrong.
+                Fix: Rebase on origin/main and take its snapshot
+                (git checkout origin/main --
+                Migrations/AppDbContextModelSnapshot.cs).
+
+            """.Replace("\r\n", "\n", StringComparison.Ordinal),
+            text);
+
+        // Same words in the same order as the unwrapped text: nothing split, dropped or reordered.
+        static string Words(string s) => string.Join(' ', s.Split([' ', '\n'], StringSplitOptions.RemoveEmptyEntries));
+        Assert.Equal(Words(PrCheckRenderers.Text(Report(LongFinding))), Words(text));
+    }
+
+    [Fact]
+    public void A_word_longer_than_the_width_gets_its_own_line_and_is_not_split()
+    {
+        var finding = LongFinding with { Body = "see Migrations/20261127100000_AddRefunds.Designer.cs now" };
+        var text = PrCheckRenderers.Text(Report(finding), 20);
+
+        Assert.Contains("\n    see\n    Migrations/20261127100000_AddRefunds.Designer.cs\n    now\n", text);
+    }
+
+    [Fact]
+    public void Notes_hang_under_the_text_after_the_label()
+    {
+        var report = Report() with { Notes = ["Model check skipped: dotnet-ef isn't installed in this environment."] };
+        var text = PrCheckRenderers.Text(report, 40);
+
+        Assert.EndsWith("\nNote: Model check skipped: dotnet-ef\n      isn't installed in this\n      environment.\n", text);
+    }
+
     [Fact]
     public void Json_shape()
     {

@@ -44,10 +44,14 @@ public static class PrCheckRenderers
         return sb.ToString();
     }
 
-    public static string Text(PrCheckReport report)
+    /// <summary>
+    /// Plain text for a terminal. With a <paramref name="width"/>, lines are word-wrapped to it (never inside a word)
+    /// and continuation lines hang under the text after the bullet. Without one, nothing is wrapped.
+    /// </summary>
+    public static string Text(PrCheckReport report, int? width = null)
     {
         var sb = new StringBuilder();
-        void Line(string text = "") => sb.Append(text).Append('\n');
+        void Line(string text = "", int hang = 0) => AppendWrapped(sb, text, hang, width);
 
         if (report.Findings.Count == 0)
         {
@@ -62,10 +66,10 @@ public static class PrCheckRenderers
                 Line(PrCheckText.Heading(group.Key));
                 foreach (var f in group)
                 {
-                    Line($"  - {f.Title}");
-                    Line($"    {Location(f)}");
-                    Line($"    {Plain(f.Body)}");
-                    Line($"    Fix: {Plain(f.Fix)}");
+                    Line($"  - {f.Title}", 4);
+                    Line($"    {Location(f)}", 4);
+                    Line($"    {Plain(f.Body)}", 4);
+                    Line($"    Fix: {Plain(f.Fix)}", 4);
                 }
             }
         }
@@ -73,10 +77,42 @@ public static class PrCheckRenderers
         foreach (var note in report.Notes)
         {
             Line();
-            Line($"Note: {note}");
+            Line($"Note: {note}", 6);
         }
 
         return sb.ToString();
+    }
+
+    /// <summary>
+    /// Appends <paramref name="line"/> (which may start with an indent or bullet) wrapped at <paramref name="width"/>.
+    /// Continuation lines start with <paramref name="hang"/> spaces. A word longer than the room left gets a line of
+    /// its own and runs past the width rather than being split.
+    /// </summary>
+    internal static void AppendWrapped(StringBuilder sb, string line, int hang, int? width)
+    {
+        var prefixLength = line.Length - line.TrimStart(' ').Length;
+        if (width is not { } max || line.Length <= max)
+        {
+            sb.Append(line).Append('\n');
+            return;
+        }
+
+        var current = new StringBuilder(line, 0, prefixLength, line.Length);
+        var lineHasWord = false;
+        foreach (var word in line[prefixLength..].Split(' ', StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (lineHasWord && current.Length + 1 + word.Length > max)
+            {
+                sb.Append(current).Append('\n');
+                current.Clear().Append(' ', hang);
+                lineHasWord = false;
+            }
+
+            current.Append(lineHasWord ? " " : string.Empty).Append(word);
+            lineHasWord = true;
+        }
+
+        sb.Append(current).Append('\n');
     }
 
     private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
